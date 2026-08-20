@@ -36,7 +36,7 @@ android {
   ndkVersion = "27.3.13750724"
 
   defaultConfig {
-    applicationId = "app.gyrolet.mpvrx"
+    applicationId = "app.mpvrax.player"
     minSdk = 26
     targetSdk = 36
     versionCode = 210
@@ -126,9 +126,7 @@ android {
     }
 
     named("debug") {
-      applicationIdSuffix = ".debug"
-      versionNameSuffix = "-${getCommitCount()}"
-      resValue("string", "app_name", "mpvRx-Debug")
+      resValue("string", "app_name", "mpvRax")
     }
   }
 
@@ -202,6 +200,8 @@ androidComponents {
       output.versionCode.set(
         (output.versionCode.orNull ?: 0) * 10 + (abiCodes[abi] ?: 0),
       )
+      val name = if (abi != null) "mpvRax-$abi.apk" else "mpvRax.apk"
+      output.outputFileName.set(name)
     }
   }
 }
@@ -282,7 +282,6 @@ dependencies {
   implementation(libs.fsaf)
   implementation(libs.mediainfo.lib)
   implementation(libs.androidx.profileinstaller)
-  implementation(libs.google.cast.framework)
 
   "standardImplementation"(files("libs/mpvlib.aar"))
   "noVulkanImplementation"(files("libs/mpvlib-no-vulkun.aar"))

@@ -69,6 +69,7 @@ import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.GesturePreferences
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
+import app.gyrolet.mpvrx.preferences.SeekingStyle
 import app.gyrolet.mpvrx.preferences.SubtitlesPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.components.LeftSideOvalShape
@@ -191,7 +192,8 @@ fun GestureHandler(
   val panAndZoomEnabled by playerPreferences.panAndZoomEnabled.collectAsState()
   val horizontalSwipeToSeek by playerPreferences.horizontalSwipeToSeek.collectAsState()
   val horizontalSwipeSensitivity by playerPreferences.horizontalSwipeSensitivity.collectAsState()
-  val useThumbFastSeekPreview by playerPreferences.useThumbFastSeekPreview.collectAsState()
+  val seekSensitivityEnum by playerPreferences.seekSensitivity.collectAsState()
+  val seekingStyle by playerPreferences.seekingStyle.collectAsState()
   var isLongPressing by remember { mutableStateOf(false) }
   var isDynamicSpeedControlActive by remember { mutableStateOf(false) }
   var dynamicSpeedStartX by remember { mutableStateOf(0f) }
@@ -1020,7 +1022,7 @@ fun GestureHandler(
           }
         }.pointerInput(
           horizontalSwipeToSeek,
-          useThumbFastSeekPreview,
+          seekingStyle,
           areControlsLocked,
           gesturePreferences,
           isVerticalGestureActive,
@@ -1053,8 +1055,7 @@ fun GestureHandler(
             var hasStartedSeeking = false
             var initialVideoPosition = 0f
             var pendingSeekPosition: Float? = null
-            // Use the sensitivity preference instead of hardcoded value
-            val seekSensitivity = horizontalSwipeSensitivity
+            val seekSensitivity = seekSensitivityEnum.multiplier
 
             do {
               val event = awaitPointerEvent()
@@ -1089,53 +1090,40 @@ fun GestureHandler(
                       change.consume()
                     }
 
-                    // Only activate if this is clearly a horizontal gesture
-                    // and not conflicting with other gestures
                     if (gestureType == null &&
                       horizontalSwipeToSeek &&
                       !isSubtitleTouch &&
                       abs(deltaX) > 30f &&
                       abs(deltaX) > abs(deltaY) * 2f &&
-                      // Must be strongly horizontal
                       timeSinceStart > 100L &&
-                      // Avoid conflicts with double-tap
                       !isLongPressing &&
-                      // Don't conflict with long press
                       !isDynamicSpeedControlActive &&
-                      // Don't conflict with speed control
                       panelShown == Panels.None
-                    ) { // Only when no panels are shown
-
+                    ) {
                       gestureType = "horizontal_seek"
                       hasStartedSeeking = true
                       initialVideoPosition = position?.toFloat() ?: 0f
                       pendingSeekPosition = initialVideoPosition
-
-                      // Show seekbar and start seeking mode (same as seekbar scrubbing)
                       viewModel.showSeekBar()
                       change.consume()
                     }
 
                     if (gestureType == "horizontal_seek" && hasStartedSeeking) {
-                      // Calculate seek amount based on horizontal movement
                       val seekAmount = deltaX * seekSensitivity
                       val targetPosition = (initialVideoPosition + seekAmount).coerceAtLeast(0f)
                       val maxDuration = duration?.toFloat() ?: 0f
                       val clampedPosition = targetPosition.coerceAtMost(maxDuration)
                       pendingSeekPosition = clampedPosition
-                      if (useThumbFastSeekPreview) {
+
+                      if (seekingStyle == SeekingStyle.Popup) {
                         viewModel.updateSeekThumbnailPreview(clampedPosition, maxDuration)
                       } else {
                         viewModel.previewSeekTo(clampedPosition.toInt())
                       }
 
-                      // Format and display time position updates
                       val currentPos = clampedPosition.toInt()
                       val seekDelta = (clampedPosition - initialVideoPosition).toInt()
-
                       val currentTimeStr = formatSeekTime(currentPos)
-
-                      // Format seek delta with +/- prefix
                       val deltaStr =
                         if (seekDelta >= 0) {
                           "+${formatSeekTime(seekDelta)}"
@@ -1143,21 +1131,17 @@ fun GestureHandler(
                           "-${formatSeekTime(-seekDelta)}"
                         }
 
-                      // Use PlayerUpdates system like zoom updates
                       viewModel.playerUpdate.update {
                         PlayerUpdates.HorizontalSeek(currentTimeStr, deltaStr)
                       }
-
                       change.consume()
                     }
                   }
                 }
               } else if (pointerCount > 1) {
-                // Multi-finger detected, cancel horizontal seek
                 if (hasStartedSeeking) {
                   hasStartedSeeking = false
-                  // Clean up seeking state without showing controls
-                  if (useThumbFastSeekPreview) {
+                  if (seekingStyle == SeekingStyle.Popup) {
                     viewModel.hideSeekThumbnailPreview()
                   }
                   viewModel.playerUpdate.update { PlayerUpdates.None }
@@ -1169,21 +1153,17 @@ fun GestureHandler(
               }
             } while (event.changes.any { it.pressed })
 
-            // Apply the final seek when gesture ends
             if (hasStartedSeeking) {
-              if (useThumbFastSeekPreview) {
-                pendingSeekPosition?.let { viewModel.seekTo(it.toInt()) }
+              if (seekingStyle == SeekingStyle.Popup) {
                 viewModel.hideSeekThumbnailPreview()
-              } else {
-                pendingSeekPosition?.let { viewModel.seekTo(it.toInt(), fast = false) }
               }
+              pendingSeekPosition?.let { viewModel.seekTo(it.toInt(), fast = false) }
               if (gestureType == "subtitle_dialog_seek") {
                 coroutineScope.launch {
                   delay(300)
                   viewModel.playerUpdate.update { PlayerUpdates.None }
                 }
               } else {
-                // Clear the horizontal seek update and hide seekbar after a short delay
                 coroutineScope.launch {
                   delay(300)
                   viewModel.playerUpdate.update { PlayerUpdates.None }

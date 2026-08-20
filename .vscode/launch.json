@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug Android App (mpvRx)",
+      "type": "android",
+      "request": "launch",
+      "appSrcDir": "${workspaceFolder}/app/src/main",
+      "apkPath": "${workspaceFolder}/app/build/outputs/apk/standard/debug/app-standard-universal-debug.apk",
+      "preLaunchTask": "gradle: assembleStandardDebug"
+    },
+    {
+      "name": "Assemble Android Debug (mpvRx)",
+      "type": "java",
+      "request": "launch",
+      "preLaunchTask": "gradle: assembleStandardDebug"
+    }
+  ]
+}

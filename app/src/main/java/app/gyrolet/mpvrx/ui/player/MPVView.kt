@@ -251,7 +251,8 @@ class MPVView(
     PlaybackSession.setOptionString("cookies", "yes")
     PlaybackSession.setOptionString("cookies-file", AndroidCookieJar.playbackCookieFile(context).absolutePath)
     PlaybackSession.setOptionString("cache", "auto")
-    PlaybackSession.setOptionString("cache-pause", "yes")
+    PlaybackSession.setOptionString("cache-pause", "no")
+    PlaybackSession.setOptionString("cache-pause-initial", "yes")
     PlaybackSession.setOptionString("cache-pause-wait", "2")
     PlaybackSession.setOptionString("demuxer-max-bytes", "64MiB")
     // Recover boundedly from transient HTTP/TLS disconnects, including non-seekable live inputs.
@@ -267,7 +268,7 @@ class MPVView(
 
     val preciseSeek = playerPreferences.usePreciseSeeking.get()
     PlaybackSession.setOptionString("hr-seek", if (preciseSeek) "yes" else "no")
-    PlaybackSession.setOptionString("hr-seek-framedrop", if (preciseSeek) "no" else "yes")
+    PlaybackSession.setOptionString("hr-seek-framedrop", "yes")
 
     // Use audio-based video sync for better frame pacing with 4K HDR content.
     // This prevents timing jitter when the display refresh rate doesn't perfectly

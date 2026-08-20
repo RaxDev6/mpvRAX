@@ -115,6 +115,7 @@ import app.gyrolet.mpvrx.preferences.AiPreferences
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
+import app.gyrolet.mpvrx.preferences.SeekingStyle
 import app.gyrolet.mpvrx.preferences.PortraitPlaybackControlsPosition
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.preferences.preference.deleteAndGet
@@ -221,17 +222,22 @@ fun PlayerControls(
   val showSeekTime by playerPreferences.showSeekTimeWhileSeeking.collectAsState()
   val showBufferedRange by playerPreferences.showBufferedRange.collectAsState()
   val showChapterIndicators by playerPreferences.showChapterIndicators.collectAsState()
-  val useThumbFastSeekPreview by playerPreferences.useThumbFastSeekPreview.collectAsState()
+  val seekingStyle by playerPreferences.seekingStyle.collectAsState()
   val torrentState by viewModel.torrentState.collectAsState()
   val videoOpenAnimState by viewModel.videoOpenAnimationState.collectAsState()
   val showLoadingCircle by playerPreferences.showLoadingCircle.collectAsState()
+
+  var isSeeking by remember { mutableStateOf(false) }
+  val mpvSeeking by PlaybackSession.propBoolean["seeking"].collectAsState()
+  val isSeekPending by viewModel.isSeekPending.collectAsState()
+  val isPlayerSeeking = isSeeking || (mpvSeeking ?: false) || isSeekPending
 
   val isTorrentConnecting = torrentState is TorrentStreamingState.Connecting
   val isTorrentStreaming = torrentState is TorrentStreamingState.Streaming
   val isMpvBuffering = pausedForCache == true
   val isPlaybackWaiting = videoOpenAnimState.isWaitingForVideo
-  val showBufferingIndicator = showLoadingCircle && (
-    isMpvBuffering || isTorrentConnecting ||
+  val showBufferingIndicator = showLoadingCircle && !isPlayerSeeking && (
+    (isMpvBuffering && isNetworkStream == true) || isTorrentConnecting ||
     (isTorrentStreaming && isPlaybackWaiting) ||
     (isNetworkStream == true && isPlaybackWaiting)
   )
@@ -248,9 +254,6 @@ fun PlayerControls(
     } else {
       Modifier
     }
-  var isSeeking by remember { mutableStateOf(false) }
-  val mpvSeeking by PlaybackSession.propBoolean["seeking"].collectAsState()
-  val isPlayerSeeking = isSeeking || (mpvSeeking ?: false)
   var stableDemuxerCacheTime by remember { mutableFloatStateOf(0f) }
   val currentDemuxerCacheTime =
     demuxerCacheTime
@@ -438,8 +441,8 @@ fun PlayerControls(
   val videoOpenAnim by playerPreferences.videoOpenAnimation.collectAsState()
   val animSpeed by playerPreferences.animationSpeed.collectAsState()
 
-  LaunchedEffect(useThumbFastSeekPreview) {
-    if (!useThumbFastSeekPreview) {
+  LaunchedEffect(seekingStyle) {
+    if (seekingStyle != SeekingStyle.Popup) {
       viewModel.hideSeekThumbnailPreview()
     }
   }
@@ -1521,7 +1524,7 @@ fun PlayerControls(
             val seekbarStyle by appearancePreferences.seekbarStyle.collectAsState()
             val useWavySeekbar by playerPreferences.useWavySeekbar.collectAsState()
             val displayedSeekbarPosition =
-              if (useThumbFastSeekPreview && seekPreview.visible) {
+              if (seekingStyle == SeekingStyle.Popup && seekPreview.visible) {
                 seekPreview.positionSeconds
               } else {
                 precisePosition
@@ -1541,18 +1544,16 @@ fun PlayerControls(
               onValueChange = {
                 isSeeking = true
                 resetControlsTimestamp = System.currentTimeMillis()
-                if (useThumbFastSeekPreview) {
+                if (seekingStyle == SeekingStyle.Popup) {
                   viewModel.updateSeekThumbnailPreview(it, seekbarDuration)
                 } else {
-                  // Legacy mode previews on the actual video surface. The ViewModel conflates
-                  // pointer events so this remains responsive instead of issuing a seek per pixel.
                   viewModel.previewSeekTo(it.toInt())
                 }
               },
               onValueChangeFinished = { targetPosition ->
                 isSeeking = false
                 resetControlsTimestamp = System.currentTimeMillis()
-                if (useThumbFastSeekPreview) {
+                if (seekingStyle == SeekingStyle.Popup) {
                   viewModel.hideSeekThumbnailPreview()
                 }
                 viewModel.seekTo(targetPosition.toInt(), fast = false)
@@ -1584,11 +1585,11 @@ fun PlayerControls(
           SeekThumbnailPreviewBubble(
             position = seekPreview.positionSeconds,
             duration = seekbarDuration,
-            visible = useThumbFastSeekPreview && seekPreview.visible && !areControlsLocked,
+            visible = seekingStyle == SeekingStyle.Popup && isSeeking && seekPreview.visible && !areControlsLocked,
             bitmap = seekPreview.bitmap,
-            isLoading = seekPreview.isLoading,
+            isLoading = false,
             isPortrait = isPortrait,
-            chapterTitle = seekPreviewChapterTitle,
+            chapterTitle = null,
             modifier =
               Modifier
                 .then(navigationHorizontalPaddingModifier)

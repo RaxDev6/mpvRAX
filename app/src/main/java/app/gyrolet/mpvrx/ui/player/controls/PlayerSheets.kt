@@ -37,7 +37,9 @@ import app.gyrolet.mpvrx.ui.player.controls.components.sheets.PlaylistSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.SubtitlesSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.VideoZoomSheet
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.VisualizerStyleSheet
+import androidx.compose.ui.platform.LocalContext
 import app.gyrolet.mpvrx.ui.player.setTrackSelectionId
+import app.gyrolet.mpvrx.utils.media.AudioEffectHelper
 import dev.vivvvek.seeker.Segment
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -380,6 +382,7 @@ fun PlayerSheets(
       val playerPreferences = koinInject<app.gyrolet.mpvrx.preferences.PlayerPreferences>()
       val customRatiosSet by playerPreferences.customAspectRatios.collectAsState()
       val currentRatio by viewModel.currentAspectRatio.composeCollectAsState()
+      val activeAspect by viewModel.videoAspect.composeCollectAsState()
       val customRatios =
         customRatiosSet.mapNotNull { str ->
           val parts = str.split("|")
@@ -395,16 +398,14 @@ fun PlayerSheets(
         }
 
       AspectRatioSheet(
+        activeAspect = activeAspect,
         currentRatio = currentRatio,
         customRatios = customRatios,
-        onSelectRatio = { ratio ->
-          if (ratio < 0) {
-            // Default selected - apply Fit mode
-            viewModel.changeVideoAspect(app.gyrolet.mpvrx.ui.player.VideoAspect.Fit)
-          } else {
-            // Custom ratio selected
-            viewModel.setCustomAspectRatio(ratio)
-          }
+        onSelectAspect = { aspect ->
+          viewModel.changeVideoAspect(aspect)
+        },
+        onSelectCustomRatio = { ratio ->
+          viewModel.setCustomAspectRatio(ratio)
         },
         onAddCustomRatio = { label, ratio ->
           playerPreferences.customAspectRatios.set(customRatiosSet + "$label|$ratio")
@@ -413,7 +414,6 @@ fun PlayerSheets(
         onDeleteCustomRatio = { ratio ->
           val toRemove = "${ratio.label}|${ratio.ratio}"
           playerPreferences.customAspectRatios.set(customRatiosSet - toRemove)
-          // If the deleted ratio is currently active, reset to default (Fit)
           if (kotlin.math.abs(currentRatio - ratio.ratio) < 0.01) {
             viewModel.changeVideoAspect(app.gyrolet.mpvrx.ui.player.VideoAspect.Fit)
           }
@@ -491,12 +491,19 @@ fun PlayerSheets(
 
     Sheets.Equalizer -> {
       val equalizerState by viewModel.equalizerState.collectAsState()
+      val context = LocalContext.current
       app.gyrolet.mpvrx.ui.player.controls.components.sheets.EqualizerSheet(
         state = equalizerState,
         onEnabledChanged = viewModel::setEqualizerEnabled,
         onPresetSelected = viewModel::applyEqualizerPreset,
         onBandChanged = viewModel::setEqualizerBandGain,
         onVolumeBoostChanged = viewModel::setEqualizerVolumeBoost,
+        onOpenSystemEqualizer = {
+          AudioEffectHelper.openSystemEqualizer(context)
+        },
+        onOpenSoundEffects = {
+          AudioEffectHelper.openSoundEffects(context)
+        },
         onDismissRequest = onDismissRequest,
       )
     }

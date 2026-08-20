@@ -171,7 +171,11 @@ class MediaPlaybackService :
       }
     }
 
+    @Volatile
+    private var channelCreated = false
+
     fun createNotificationChannel(context: Context) {
+      if (channelCreated) return
       val channel =
         NotificationChannel(
           NOTIFICATION_CHANNEL_ID,
@@ -186,6 +190,7 @@ class MediaPlaybackService :
 
       (context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
         .createNotificationChannel(channel)
+      channelCreated = true
     }
   }
 

@@ -601,19 +601,8 @@ fun RenderPlayerButton(
 
     PlayerButton.ASPECT_RATIO -> {
       ControlsButton(
-        icon =
-          when (aspect) {
-            VideoAspect.Fit -> Icons.RoundedFilled.AspectRatio
-            VideoAspect.Stretch -> Icons.RoundedFilled.ZoomOutMap
-            VideoAspect.Crop -> Icons.RoundedFilled.FitScreen
-          },
-        onClick = {
-          when (aspect) {
-            VideoAspect.Fit -> viewModel.changeVideoAspect(VideoAspect.Stretch)
-            VideoAspect.Stretch -> viewModel.changeVideoAspect(VideoAspect.Crop)
-            VideoAspect.Crop -> viewModel.changeVideoAspect(VideoAspect.Fit)
-          }
-        },
+        icon = Icons.RoundedFilled.AspectRatio,
+        onClick = { onOpenSheet(Sheets.AspectRatios) },
         onLongClick = { onOpenSheet(Sheets.AspectRatios) },
         color = if (hideBackground) controlColor else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.size(buttonSize),

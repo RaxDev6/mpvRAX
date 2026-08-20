@@ -163,19 +163,19 @@ mpvRx pushes the mpv-android experience further with deep customization, thermal
 </details>
 
 <details close>
-<summary><b>📺 Google Cast</b></summary>
+<summary><b>📺 Smart TV Casting (UPnP / DLNA)</b></summary>
 
 | Feature | Description |
 |---|---|
-| **Native Cast Button** | Standard stateful Google Cast route icon in both portrait and landscape player controls |
-| **Device Discovery** | Google Cast framework discovery and native device chooser for Chromecast and Cast-enabled TVs |
-| **Position Handoff** | Transfers the current title, play state, duration, and playback position to the receiver |
-| **Local File Casting** | Tokenized temporary LAN server exposes `file://` and `content://` media with byte-range seeking and CORS headers |
-| **Remote Stream Casting** | Direct handoff for receiver-accessible HTTP and HTTPS media URLs |
-| **Expanded Remote Controls** | Cast SDK controller, notification, lock-screen actions, reconnection, and receiver volume controls |
-| **Return to Phone** | Restores local playback at the receiver's latest position when the Cast session ends |
+| **Cast Control** | Stateful Cast button in player controls to discover and connect directly to Smart TVs |
+| **SSDP Device Discovery** | Discovers UPnP/DLNA MediaRenderer Smart TVs (Samsung, LG, Sony, Philips, Panasonic, TCL, Hisense, etc.) on local Wi-Fi |
+| **Position Handoff** | Seamlessly transfers current title, duration, and position to the TV |
+| **Local File Casting** | Tokenized temporary LAN HTTP server exposes `file://` and `content://` media with byte-range seeking and CORS headers |
+| **Remote Stream Casting** | Direct handoff for network-accessible HTTP and HTTPS media URLs |
+| **Remote Controller** | Built-in Compose remote control UI supporting play, pause, seeking, volume adjustment, and return to phone |
+| **Return to Phone** | Restores local playback at the TV's latest position when the casting session ends |
 
-> Cast uses Google's Default Media Receiver. The TV/Chromecast must support the media container and codecs; mpv-only formats are not transcoded automatically.
+> Direct casting sends media to the Smart TV's native UPnP/DLNA MediaRenderer player. The TV must support the media container and codecs.
 
 </details>
 

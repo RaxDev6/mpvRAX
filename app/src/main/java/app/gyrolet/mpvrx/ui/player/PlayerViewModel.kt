@@ -466,7 +466,7 @@ class PlayerViewModel : ViewModel(),
   private val metadataCache = object : android.util.LruCache<String, Pair<String, String>>(100) {}
   private val playbackStateDispatcher = Dispatchers.Default.limitedParallelism(1)
   private val renderPrepDispatcher = Dispatchers.Default.limitedParallelism(1)
-  private val seekThumbnailDispatcher = Dispatchers.Default.limitedParallelism(1)
+  private val seekThumbnailDispatcher = Dispatchers.Default.limitedParallelism(3)
   private val ambientCropRegex = Regex("""^(\d+)x(\d+)""")
   private val seekThumbnailCache =
     object : LruCache<String, Bitmap>(SEEK_THUMBNAIL_CACHE_KB) {
@@ -1057,6 +1057,9 @@ class PlayerViewModel : ViewModel(),
   private val _seekState = MutableStateFlow(SeekState())
   val seekState: StateFlow<SeekState> = _seekState.asStateFlow()
 
+  private val _isSeekPending = MutableStateFlow(false)
+  val isSeekPending: StateFlow<Boolean> = _isSeekPending.asStateFlow()
+
   data class SeekThumbnailPreview(
     val visible: Boolean = false,
     val positionSeconds: Float = 0f,
@@ -1409,8 +1412,8 @@ class PlayerViewModel : ViewModel(),
         }
         val intervalMs =
           when {
-            paused == true -> 1000L // Reduce polling frequency when paused to conserve CPU/battery
             seekBarVisibleForPolling || controlsVisibleForPolling -> 50L
+            paused == true -> 1000L // Reduce polling frequency when paused to conserve CPU/battery
             else -> 500L
           }
         delay(intervalMs)
@@ -1533,7 +1536,7 @@ class PlayerViewModel : ViewModel(),
         val isLoopActive = abLoop.a != null || abLoop.b != null
         val shouldUsePreciseSeeking = playerPreferences.usePreciseSeeking.get() || videoDuration < 120 || isLoopActive
         PlaybackSession.setPropertyString("hr-seek", if (shouldUsePreciseSeeking) "yes" else "no")
-        PlaybackSession.setPropertyString("hr-seek-framedrop", if (shouldUsePreciseSeeking) "no" else "yes")
+        PlaybackSession.setPropertyString("hr-seek-framedrop", "yes")
       }
     }
 
@@ -2106,14 +2109,14 @@ class PlayerViewModel : ViewModel(),
     const val TAG = "PlayerViewModel"
     const val AUTO_SHOW_SKIP_CHIP_DURATION = 10.0
     const val SEEK_COALESCE_DELAY_MS = 60L
-    const val PREVIEW_SEEK_INTERVAL_MS = 80L
-    const val SEEK_THUMBNAIL_TIMEOUT_MS = 5_000L
-    const val SEEK_THUMBNAIL_FAILURE_COOLDOWN_MS = 10_000L
-    const val SEEK_THUMBNAIL_FAILURE_CACHE_MAX = 128
-    const val SEEK_THUMBNAIL_MAX_SIZE = 240
-    const val SEEK_THUMBNAIL_CACHE_KB = 16 * 1024
+    const val PREVIEW_SEEK_INTERVAL_MS = 16L
+    const val SEEK_THUMBNAIL_TIMEOUT_MS = 2_000L
+    const val SEEK_THUMBNAIL_FAILURE_COOLDOWN_MS = 5_000L
+    const val SEEK_THUMBNAIL_FAILURE_CACHE_MAX = 256
+    const val SEEK_THUMBNAIL_MAX_SIZE = 160
+    const val SEEK_THUMBNAIL_CACHE_KB = 64 * 1024
     const val SEEK_THUMBNAIL_CACHE_BUCKETS_PER_SECOND = 1f
-    const val SEEK_THUMBNAIL_PREFETCH_RADIUS = 2
+    const val SEEK_THUMBNAIL_PREFETCH_RADIUS = 5
     const val PLAYLIST_METADATA_PREFETCH_RADIUS = 40
     const val PLAYLIST_METADATA_PREFETCH_LIMIT = 120
     const val MIN_INTRO_MARKER_DURATION_SEC = 480.0
@@ -3815,7 +3818,7 @@ class PlayerViewModel : ViewModel(),
         positionSeconds = clampedPosition,
         fraction = fraction,
         bitmap = nearestCachedBitmap ?: it.bitmap,
-        isLoading = !recentlyFailed && nearestCachedBitmap == null && it.bitmap == null,
+        isLoading = false,
       )
     }
 
@@ -3928,14 +3931,17 @@ class PlayerViewModel : ViewModel(),
     request: SeekThumbnailRequest,
     bitmap: Bitmap,
   ) {
-    _seekThumbnailPreview.update { current ->
-      if (!current.visible || request.requestId != seekThumbnailRequestId) {
-        current
-      } else {
-        current.copy(
-          bitmap = bitmap,
-          isLoading = false,
-        )
+    val currentBucket = seekThumbnailBucket(_seekThumbnailPreview.value.positionSeconds)
+    if (kotlin.math.abs(request.bucket - currentBucket) <= 15) {
+      _seekThumbnailPreview.update { current ->
+        if (!current.visible) {
+          current
+        } else {
+          current.copy(
+            bitmap = bitmap,
+            isLoading = false,
+          )
+        }
       }
     }
   }
@@ -4003,7 +4009,7 @@ class PlayerViewModel : ViewModel(),
     source: String,
     bucket: Int,
   ): Bitmap? {
-    for (distance in 1..SEEK_THUMBNAIL_PREFETCH_RADIUS) {
+    for (distance in 1..50) {
       seekThumbnailCache.get(seekThumbnailCacheKey(source, bucket - distance))?.let { return it }
       seekThumbnailCache.get(seekThumbnailCacheKey(source, bucket + distance))?.let { return it }
     }
@@ -4030,25 +4036,32 @@ class PlayerViewModel : ViewModel(),
    * applied at a bounded rate. Preview seeks are keyframe-only and never spam Syncplay peers.
    */
   fun previewSeekTo(position: Int) {
+    val pos = position.coerceAtLeast(0)
+    _precisePosition.value = pos.toFloat()
+    _isSeekPending.value = true
     synchronized(previewSeekLock) {
-      pendingPreviewSeekPosition = position.coerceAtLeast(0)
+      pendingPreviewSeekPosition = pos
       if (previewSeekJob?.isActive == true) return
       previewSeekJob = viewModelScope.launch(Dispatchers.IO) { runPreviewSeekLoop() }
     }
   }
 
   private suspend fun runPreviewSeekLoop() {
-    while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-      val target =
-        synchronized(previewSeekLock) {
-          pendingPreviewSeekPosition?.also { pendingPreviewSeekPosition = null }
-            ?: run {
-              previewSeekJob = null
-              return
-            }
-        }
-      PlaybackSession.command("seek", target.toString(), "absolute+keyframes")
-      delay(PREVIEW_SEEK_INTERVAL_MS)
+    try {
+      while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+        val target =
+          synchronized(previewSeekLock) {
+            pendingPreviewSeekPosition?.also { pendingPreviewSeekPosition = null }
+              ?: run {
+                previewSeekJob = null
+                return
+              }
+          }
+        PlaybackSession.command("seek", target.toString(), "absolute+keyframes")
+        delay(PREVIEW_SEEK_INTERVAL_MS)
+      }
+    } finally {
+      _isSeekPending.value = false
     }
   }
 
@@ -4065,36 +4078,43 @@ class PlayerViewModel : ViewModel(),
     fast: Boolean = false,
   ) {
     cancelPreviewSeek()
+    _precisePosition.value = position.toFloat()
+    _isSeekPending.value = true
     viewModelScope.launch(Dispatchers.IO) {
-      val maxDuration =
-        (PlaybackSession.getPropertyInt("duration") ?: duration ?: _preciseDuration.value.toInt())
-          .coerceAtLeast(0)
-      var clampedPosition =
-        if (maxDuration > 0) position.coerceIn(0, maxDuration) else position.coerceAtLeast(0)
+      try {
+        val maxDuration =
+          (PlaybackSession.getPropertyInt("duration") ?: duration ?: _preciseDuration.value.toInt())
+            .coerceAtLeast(0)
+        var clampedPosition =
+          if (maxDuration > 0) position.coerceIn(0, maxDuration) else position.coerceAtLeast(0)
 
-      // Clamp within AB loop if active
-      val loopA = _abLoopState.value.a
-      val loopB = _abLoopState.value.b
-      if (loopA != null && loopB != null) {
-        val min = minOf(loopA.toInt(), loopB.toInt())
-        val max = maxOf(loopA.toInt(), loopB.toInt())
-        clampedPosition = clampedPosition.coerceIn(min, max)
+        // Clamp within AB loop if active
+        val loopA = _abLoopState.value.a
+        val loopB = _abLoopState.value.b
+        if (loopA != null && loopB != null) {
+          val min = minOf(loopA.toInt(), loopB.toInt())
+          val max = maxOf(loopA.toInt(), loopB.toInt())
+          clampedPosition = clampedPosition.coerceIn(min, max)
+        }
+
+        // Cancel pending relative seek before absolute seek
+        seekCoalesceJob?.cancel()
+        pendingSeekOffset = 0
+
+        // Exact seeking is intentionally opt-in. Forcing it on every short clip is expensive and can
+        // leave sparse-keyframe MP4/MKV files on a black frame. Drag previews always use keyframes.
+        val seekMode =
+          if (!fast && playerPreferences.usePreciseSeeking.get()) "absolute+exact" else "absolute+keyframes"
+        PlaybackSession.command("seek", clampedPosition.toString(), seekMode)
+        syncplayManager.updatePlayerState(
+          clampedPosition.toDouble(),
+          PlaybackSession.getPropertyBoolean("pause") ?: false,
+          doSeek = true,
+        )
+        delay(150)
+      } finally {
+        _isSeekPending.value = false
       }
-
-      // Cancel pending relative seek before absolute seek
-      seekCoalesceJob?.cancel()
-      pendingSeekOffset = 0
-
-      // Exact seeking is intentionally opt-in. Forcing it on every short clip is expensive and can
-      // leave sparse-keyframe MP4/MKV files on a black frame. Drag previews always use keyframes.
-      val seekMode =
-        if (!fast && playerPreferences.usePreciseSeeking.get()) "absolute+exact" else "absolute+keyframes"
-      PlaybackSession.command("seek", clampedPosition.toString(), seekMode)
-      syncplayManager.updatePlayerState(
-        clampedPosition.toDouble(),
-        PlaybackSession.getPropertyBoolean("pause") ?: false,
-        doSeek = true,
-      )
     }
   }
 
@@ -4351,51 +4371,57 @@ class PlayerViewModel : ViewModel(),
     showUpdate: Boolean = true,
   ) {
     when (aspect) {
+      VideoAspect.Original,
       VideoAspect.Fit -> {
-        // To FIT: Reset both properties to their defaults.
         PlaybackSession.setPropertyDouble("panscan", 0.0)
         PlaybackSession.setPropertyString("video-aspect-override", "no")
       }
       VideoAspect.Crop -> {
-        // To CROP: Reset aspect override first, then set panscan
         PlaybackSession.setPropertyString("video-aspect-override", "no")
         PlaybackSession.setPropertyDouble("panscan", 1.0)
       }
       VideoAspect.Stretch -> {
-        // To STRETCH: Calculate screen ratio accounting for video rotation
         @Suppress("DEPRECATION")
         val dm = DisplayMetrics()
         @Suppress("DEPRECATION")
         host.hostWindowManager.defaultDisplay.getRealMetrics(dm)
 
-        // Get video rotation from metadata
         val rotate = PlaybackSession.getPropertyInt("video-params/rotate") ?: 0
-        val isVideoRotated = (rotate % 180 == 90) // 90° or 270° rotation
+        val isVideoRotated = (rotate % 180 == 90)
 
-        // Calculate screen ratio, inverting if video is rotated
         val screenRatio =
           if (isVideoRotated) {
-            // Video is rotated, so invert the screen ratio
             dm.heightPixels.toDouble() / dm.widthPixels.toDouble()
           } else {
-            // Video is not rotated, use normal screen ratio
             dm.widthPixels.toDouble() / dm.heightPixels.toDouble()
           }
 
-        // Set aspect override first, then reset panscan
-        // This prevents the brief flash of Fit mode
         PlaybackSession.setPropertyDouble("video-aspect-override", screenRatio)
         PlaybackSession.setPropertyDouble("panscan", 0.0)
       }
+      VideoAspect.Ratio16_9,
+      VideoAspect.Ratio4_3,
+      VideoAspect.Cinemascope2_39,
+      VideoAspect.Imax1_90,
+      VideoAspect.Imax1_43 -> {
+        PlaybackSession.setPropertyDouble("panscan", 0.0)
+        PlaybackSession.setPropertyDouble("video-aspect-override", aspect.overrideRatio)
+      }
+      VideoAspect.Custom -> {
+        val lastCustom = playerPreferences.lastCustomAspectRatio.get()
+        if (lastCustom > 0f) {
+          PlaybackSession.setPropertyDouble("panscan", 0.0)
+          PlaybackSession.setPropertyDouble("video-aspect-override", lastCustom.toDouble())
+        }
+      }
     }
 
-    // Update the state
     playerPreferences.lastVideoAspect.set(aspect)
-    playerPreferences.lastCustomAspectRatio.set(-1f)
     _videoAspect.value = aspect
-    _currentAspectRatio.value = -1.0 // Reset custom ratio when using standard modes
+    if (aspect != VideoAspect.Custom) {
+      _currentAspectRatio.value = aspect.overrideRatio
+    }
 
-    // Notify the UI
     if (showUpdate) {
       playerUpdate.value = PlayerUpdates.AspectRatio
     }
@@ -4405,23 +4431,29 @@ class PlayerViewModel : ViewModel(),
     ratio: Double,
     showUpdate: Boolean = true,
   ) {
+    if (ratio <= 0.0 || ratio.isNaN() || ratio.isInfinite()) return
     PlaybackSession.setPropertyDouble("panscan", 0.0)
     PlaybackSession.setPropertyDouble("video-aspect-override", ratio)
     playerPreferences.lastCustomAspectRatio.set(ratio.toFloat())
+    playerPreferences.lastVideoAspect.set(VideoAspect.Custom)
+    _videoAspect.value = VideoAspect.Custom
     _currentAspectRatio.value = ratio
+
     if (showUpdate) {
       playerUpdate.value = PlayerUpdates.AspectRatio
     }
   }
 
   fun restoreSavedVideoAspect(showUpdate: Boolean = false) {
-    val customAspectRatio = playerPreferences.lastCustomAspectRatio.get()
-    if (customAspectRatio > 0f) {
-      setCustomAspectRatio(customAspectRatio.toDouble(), showUpdate)
-      return
+    val savedAspect = playerPreferences.lastVideoAspect.get()
+    if (savedAspect == VideoAspect.Custom) {
+      val customAspectRatio = playerPreferences.lastCustomAspectRatio.get()
+      if (customAspectRatio > 0f) {
+        setCustomAspectRatio(customAspectRatio.toDouble(), showUpdate)
+        return
+      }
     }
-
-    changeVideoAspect(playerPreferences.lastVideoAspect.get(), showUpdate)
+    changeVideoAspect(savedAspect, showUpdate)
   }
 
   // ==================== Screen Rotation ====================

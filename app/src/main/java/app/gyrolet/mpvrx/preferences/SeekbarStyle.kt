@@ -10,6 +10,7 @@
 package app.gyrolet.mpvrx.preferences
 
 enum class SeekbarStyle {
+  Timeline,
   Normal,
   Standard,
   Wavy,

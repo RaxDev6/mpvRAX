@@ -9,12 +9,15 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.sheets
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -22,10 +25,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,13 +39,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.presentation.components.PlayerSheet
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
+import app.gyrolet.mpvrx.ui.player.VideoAspect
 import app.gyrolet.mpvrx.ui.theme.spacing
 
 data class AspectRatio(
@@ -52,26 +59,17 @@ data class AspectRatio(
 
 @Composable
 fun AspectRatioSheet(
+  activeAspect: VideoAspect,
   currentRatio: Double?,
   customRatios: List<AspectRatio>,
-  onSelectRatio: (Double) -> Unit,
+  onSelectAspect: (VideoAspect) -> Unit,
+  onSelectCustomRatio: (Double) -> Unit,
   onAddCustomRatio: (String, Double) -> Unit,
   onDeleteCustomRatio: (AspectRatio) -> Unit,
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val presetRatios =
-    listOf(
-      AspectRatio("Default", -1.0),
-      AspectRatio("4:3", 4.0 / 3.0),
-      AspectRatio("16:9", 16.0 / 9.0),
-      AspectRatio("16:10", 16.0 / 10.0),
-      AspectRatio("21:9", 21.0 / 9.0),
-      AspectRatio("32:9", 32.0 / 9.0),
-      AspectRatio("1:1", 1.0),
-      AspectRatio("2.35:1", 2.35),
-      AspectRatio("2.39:1", 2.39),
-    )
+  var showCustomInput by remember { mutableStateOf(activeAspect == VideoAspect.Custom) }
 
   PlayerSheet(onDismissRequest) {
     Column(
@@ -81,84 +79,113 @@ fun AspectRatioSheet(
           .padding(vertical = MaterialTheme.spacing.medium),
     ) {
       Text(
-        text =
-          androidx.compose.ui.res
-            .stringResource(app.gyrolet.mpvrx.R.string.ui_aspect_ratio),
-        style = MaterialTheme.typography.headlineSmall,
+        text = stringResource(R.string.ui_aspect_ratio),
+        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
         modifier =
           Modifier
             .padding(horizontal = MaterialTheme.spacing.medium)
             .padding(bottom = MaterialTheme.spacing.small),
       )
 
-      // Preset ratios
-      Text(
-        text =
-          androidx.compose.ui.res
-            .stringResource(app.gyrolet.mpvrx.R.string.ui_presets),
-        style = MaterialTheme.typography.titleSmall,
-        modifier =
-          Modifier
-            .padding(horizontal = MaterialTheme.spacing.medium)
-            .padding(top = MaterialTheme.spacing.small),
-      )
-
-      LazyRow(
-        modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-      ) {
-        items(presetRatios, key = { it.label }) { ratio ->
-          InputChip(
-            selected = currentRatio?.let { abs(it - ratio.ratio) < 0.01 } ?: (ratio.ratio == -1.0),
-            onClick = { onSelectRatio(ratio.ratio) },
-            label = { Text(ratio.label) },
-            modifier = Modifier.animateItem(),
-            leadingIcon = null,
-          )
-        }
-      }
-
-      // Custom ratios
-      if (customRatios.isNotEmpty()) {
-        Text(
-          text =
-            androidx.compose.ui.res
-              .stringResource(app.gyrolet.mpvrx.R.string.pref_gesture_double_tap_custom),
-          style = MaterialTheme.typography.titleSmall,
-          modifier =
-            Modifier
-              .padding(horizontal = MaterialTheme.spacing.medium)
-              .padding(top = MaterialTheme.spacing.medium),
+      val allAspectModes =
+        listOf(
+          VideoAspect.Original,
+          VideoAspect.Fit,
+          VideoAspect.Crop,
+          VideoAspect.Stretch,
+          VideoAspect.Ratio16_9,
+          VideoAspect.Ratio4_3,
+          VideoAspect.Cinemascope2_39,
+          VideoAspect.Imax1_90,
+          VideoAspect.Imax1_43,
+          VideoAspect.Custom,
         )
 
-        LazyRow(
-          modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),
-          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-        ) {
-          items(customRatios, key = { it.label }) { ratio ->
-            InputChip(
-              selected = currentRatio?.let { abs(it - ratio.ratio) < 0.01 } ?: false,
-              onClick = { onSelectRatio(ratio.ratio) },
-              label = { Text(ratio.label) },
-              leadingIcon = null,
-              trailingIcon = {
-                Icon(
-                  Icons.RoundedFilled.Close,
-                  null,
-                  modifier = Modifier.clickable { onDeleteCustomRatio(ratio) },
-                )
-              },
-              modifier = Modifier.animateItem(),
+      Column(modifier = Modifier.fillMaxWidth()) {
+        allAspectModes.forEach { aspect ->
+          val isSelected = aspect == activeAspect
+
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clickable {
+                  if (aspect == VideoAspect.Custom) {
+                    showCustomInput = true
+                    onSelectAspect(VideoAspect.Custom)
+                  } else {
+                    showCustomInput = false
+                    onSelectAspect(aspect)
+                    onDismissRequest()
+                  }
+                }.padding(horizontal = MaterialTheme.spacing.medium, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            RadioButton(
+              selected = isSelected,
+              onClick = null,
+              colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary),
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Text(
+              text = stringResource(aspect.titleRes),
+              style = MaterialTheme.typography.bodyLarge.copy(
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+              ),
+              color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
           }
         }
       }
 
-      // Add custom ratio
-      AddCustomRatioRow(
-        onAdd = onAddCustomRatio,
-        modifier = Modifier.padding(top = MaterialTheme.spacing.medium),
-      )
+      AnimatedVisibility(visible = showCustomInput || activeAspect == VideoAspect.Custom) {
+        Column(modifier = Modifier.padding(top = MaterialTheme.spacing.small)) {
+          if (customRatios.isNotEmpty()) {
+            Text(
+              text = stringResource(R.string.pref_gesture_double_tap_custom),
+              style = MaterialTheme.typography.titleSmall,
+              modifier =
+                Modifier
+                  .padding(horizontal = MaterialTheme.spacing.medium)
+                  .padding(top = MaterialTheme.spacing.small),
+            )
+
+            LazyRow(
+              modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium, vertical = 4.dp),
+              horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+            ) {
+              items(customRatios, key = { it.label }) { custom ->
+                val isCustomSelected = currentRatio?.let { kotlin.math.abs(it - custom.ratio) < 0.01 } ?: false
+                InputChip(
+                  selected = isCustomSelected,
+                  onClick = {
+                    onSelectCustomRatio(custom.ratio)
+                    onDismissRequest()
+                  },
+                  label = { Text(custom.label) },
+                  leadingIcon = null,
+                  trailingIcon = {
+                    Icon(
+                      Icons.RoundedFilled.Close,
+                      null,
+                      modifier = Modifier.clickable { onDeleteCustomRatio(custom) },
+                    )
+                  },
+                  modifier = Modifier.animateItem(),
+                )
+              }
+            }
+          }
+
+          AddCustomRatioRow(
+            onAdd = { label, ratio ->
+              onAddCustomRatio(label, ratio)
+              onDismissRequest()
+            },
+            modifier = Modifier.padding(top = MaterialTheme.spacing.small),
+          )
+        }
+      }
     }
   }
 }
@@ -168,8 +195,7 @@ private fun AddCustomRatioRow(
   onAdd: (String, Double) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  var widthText by remember { mutableStateOf("") }
-  var heightText by remember { mutableStateOf("") }
+  var ratioInputText by remember { mutableStateOf("") }
   var errorMessage by remember { mutableStateOf<String?>(null) }
   val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -180,9 +206,7 @@ private fun AddCustomRatioRow(
         .padding(horizontal = MaterialTheme.spacing.medium),
   ) {
     Text(
-      text =
-        androidx.compose.ui.res
-          .stringResource(app.gyrolet.mpvrx.R.string.ui_add_custom_ratio_e_g_16_9),
+      text = "Enter Custom Ratio (e.g. 1.85, 2.39, 16:9)",
       style = MaterialTheme.typography.titleSmall,
       modifier = Modifier.padding(bottom = MaterialTheme.spacing.small),
     )
@@ -192,67 +216,29 @@ private fun AddCustomRatioRow(
       horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
       modifier = Modifier.fillMaxWidth(),
     ) {
-      // Width input
       OutlinedTextField(
-        value = widthText,
+        value = ratioInputText,
         onValueChange = {
-          widthText = it.filter { char -> char.isDigit() || char == '.' }
+          ratioInputText = it
           errorMessage = null
         },
-        label = {
-          Text(
-            androidx.compose.ui.res
-              .stringResource(app.gyrolet.mpvrx.R.string.ui_width),
-          )
-        },
+        label = { Text("Aspect Ratio") },
         isError = errorMessage != null,
         keyboardOptions =
           KeyboardOptions(
-            keyboardType = KeyboardType.Decimal,
-            imeAction = ImeAction.Next,
-          ),
-        modifier = Modifier.weight(1f),
-        singleLine = true,
-      )
-
-      // Colon separator
-      Text(
-        text = ":",
-        style = MaterialTheme.typography.headlineMedium,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.padding(horizontal = MaterialTheme.spacing.extraSmall),
-      )
-
-      // Height input
-      OutlinedTextField(
-        value = heightText,
-        onValueChange = {
-          heightText = it.filter { char -> char.isDigit() || char == '.' }
-          errorMessage = null
-        },
-        label = {
-          Text(
-            androidx.compose.ui.res
-              .stringResource(app.gyrolet.mpvrx.R.string.ui_height),
-          )
-        },
-        isError = errorMessage != null,
-        keyboardOptions =
-          KeyboardOptions(
-            keyboardType = KeyboardType.Decimal,
+            keyboardType = KeyboardType.Ascii,
             imeAction = ImeAction.Done,
           ),
         keyboardActions =
           KeyboardActions(
             onDone = {
-              val result = calculateRatio(widthText, heightText)
-              if (result != null) {
-                onAdd("$widthText:$heightText", result)
-                widthText = ""
-                heightText = ""
+              val validRatio = parseAndValidateAspectRatio(ratioInputText)
+              if (validRatio != null) {
+                onAdd(ratioInputText.trim(), validRatio)
+                ratioInputText = ""
                 keyboardController?.hide()
               } else {
-                errorMessage = "Invalid"
+                errorMessage = "Invalid aspect ratio (e.g. 1.85 or 16:9)"
               }
             },
           ),
@@ -260,25 +246,21 @@ private fun AddCustomRatioRow(
         singleLine = true,
       )
 
-      // Add button
       FilledTonalIconButton(
         onClick = {
-          val result = calculateRatio(widthText, heightText)
-          if (result != null) {
-            onAdd("$widthText:$heightText", result)
-            widthText = ""
-            heightText = ""
+          val validRatio = parseAndValidateAspectRatio(ratioInputText)
+          if (validRatio != null) {
+            onAdd(ratioInputText.trim(), validRatio)
+            ratioInputText = ""
             keyboardController?.hide()
           } else {
-            errorMessage = "Invalid"
+            errorMessage = "Invalid aspect ratio (e.g. 1.85 or 16:9)"
           }
         },
       ) {
         Icon(
           Icons.RoundedFilled.Add,
-          contentDescription =
-            androidx.compose.ui.res
-              .stringResource(app.gyrolet.mpvrx.R.string.ui_add),
+          contentDescription = stringResource(R.string.ui_add),
         )
       }
     }
@@ -294,19 +276,18 @@ private fun AddCustomRatioRow(
   }
 }
 
-private fun calculateRatio(
-  widthStr: String,
-  heightStr: String,
-): Double? {
-  if (widthStr.isEmpty() || heightStr.isEmpty()) return null
-
-  return try {
-    val width = widthStr.toDouble()
-    val height = heightStr.toDouble()
-    if (width > 0 && height > 0) width / height else null
-  } catch (_: NumberFormatException) {
-    null
+fun parseAndValidateAspectRatio(input: String): Double? {
+  val trimmed = input.trim()
+  if (trimmed.isBlank()) return null
+  if (trimmed.contains(":")) {
+    val parts = trimmed.split(":", limit = 2)
+    val w = parts[0].trim().toDoubleOrNull() ?: return null
+    val h = parts[1].trim().toDoubleOrNull() ?: return null
+    if (w <= 0.0 || h <= 0.0) return null
+    val ratio = w / h
+    return if (ratio in 0.1..10.0) ratio else null
   }
+  val num = trimmed.toDoubleOrNull() ?: return null
+  if (num <= 0.1 || num >= 10.0) return null
+  return num
 }
-
-private fun abs(value: Double): Double = if (value < 0) -value else value

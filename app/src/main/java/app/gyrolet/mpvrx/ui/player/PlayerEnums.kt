@@ -29,10 +29,18 @@ enum class PlayerOrientation(
 
 enum class VideoAspect(
   @StringRes val titleRes: Int,
+  val overrideRatio: Double = -1.0,
 ) {
-  Crop(R.string.player_aspect_crop),
-  Fit(R.string.player_aspect_fit),
-  Stretch(R.string.player_aspect_stretch),
+  Original(R.string.player_aspect_original, -1.0),
+  Fit(R.string.player_aspect_fit, -1.0),
+  Crop(R.string.player_aspect_crop, -1.0),
+  Stretch(R.string.player_aspect_stretch, -1.0),
+  Ratio16_9(R.string.player_aspect_16_9, 16.0 / 9.0),
+  Ratio4_3(R.string.player_aspect_4_3, 4.0 / 3.0),
+  Cinemascope2_39(R.string.player_aspect_2_39, 2.39),
+  Imax1_90(R.string.player_aspect_imax_1_90, 1.90),
+  Imax1_43(R.string.player_aspect_imax_1_43, 1.43),
+  Custom(R.string.player_aspect_custom, -1.0),
 }
 
 enum class SingleActionGesture(
@@ -77,6 +85,15 @@ enum class Debanding(
   None(R.string.player_sheets_deband_none),
   CPU(R.string.player_sheets_deband_cpu),
   GPU(R.string.player_sheets_deband_gpu),
+}
+
+enum class SeekSensitivity(
+  @StringRes val titleRes: Int,
+  val multiplier: Float,
+) {
+  High(R.string.pref_seeking_sensitivity_high, 0.20f),
+  Medium(R.string.pref_seeking_sensitivity_medium, 0.08f),
+  Low(R.string.pref_seeking_sensitivity_low, 0.03f),
 }
 
 enum class MPVProfile(

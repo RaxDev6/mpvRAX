@@ -316,9 +316,9 @@ object SearchablePreferences {
       )
       add(
         SearchablePreference(
-          titleRes = R.string.pref_player_seek_preview_thumbfast_title,
-          summaryRes = R.string.pref_player_seek_preview_thumbfast_summary,
-          keywords = listOf("thumbfast", "seek", "preview", "thumbnail", "scrub", "legacy"),
+          titleRes = R.string.pref_player_seeking_style_title,
+          summaryRes = R.string.pref_player_seeking_style_popup_summary,
+          keywords = listOf("seeking", "style", "thumbfast", "seek", "preview", "thumbnail", "scrub", "popup", "main screen"),
           category = "Player",
           screen = PlayerPreferencesScreen,
         ),

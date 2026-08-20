@@ -74,3 +74,29 @@
     java.lang.Object writeReplace();
     java.lang.Object readResolve();
 }
+
+# Koin Dependency Injection
+-keep class org.koin.** { *; }
+-keepclassmembers class * {
+    @org.koin.core.annotation.* <init>(...);
+}
+-keep class app.gyrolet.mpvrx.di.** { *; }
+
+# App Models, ViewModels, Preferences & Database
+-keep class app.gyrolet.mpvrx.ui.**ViewModel { *; }
+-keep class app.gyrolet.mpvrx.preferences.** { *; }
+-keep class app.gyrolet.mpvrx.domain.** { *; }
+-keep class app.gyrolet.mpvrx.data.** { *; }
+-keep class app.gyrolet.mpvrx.database.** { *; }
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Dao class * { *; }
+-keep @androidx.room.Entity class * { *; }
+
+# MPV JNI & Native Libs
+-keep class is.xyz.mpv.** { *; }
+-keepclassmembers class is.xyz.mpv.** { *; }
+
+# DLNA / UPnP / Casting
+-keep class app.gyrolet.mpvrx.ui.cast.** { *; }
+-keep class fi.iki.elonen.** { *; }
+-keep class org.fourthline.cling.** { *; }

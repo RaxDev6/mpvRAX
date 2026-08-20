@@ -57,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
+import androidx.compose.ui.res.stringResource
+import app.gyrolet.mpvrx.R
+
 enum class EqualizerPreset(
   val displayName: String,
   val gains: List<Int>,
@@ -112,6 +115,8 @@ fun EqualizerSheet(
   onVolumeBoostChanged: (Int) -> Unit,
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
+  onOpenSystemEqualizer: (() -> Unit)? = null,
+  onOpenSoundEffects: (() -> Unit)? = null,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -146,6 +151,29 @@ fun EqualizerSheet(
           onCheckedChange = onEnabledChanged,
           modifier = Modifier.scale(0.8f),
         )
+      }
+
+      if (onOpenSystemEqualizer != null || onOpenSoundEffects != null) {
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          if (onOpenSystemEqualizer != null) {
+            SystemOptionButton(
+              text = stringResource(R.string.system_equalizer),
+              onClick = onOpenSystemEqualizer,
+              modifier = Modifier.weight(1f),
+            )
+          }
+          if (onOpenSoundEffects != null) {
+            SystemOptionButton(
+              text = stringResource(R.string.sound_effects),
+              onClick = onOpenSoundEffects,
+              modifier = Modifier.weight(1f),
+            )
+          }
+        }
       }
 
       Spacer(modifier = Modifier.height(16.dp))
@@ -393,3 +421,33 @@ private fun BandColumn(
     )
   }
 }
+
+@Composable
+private fun SystemOptionButton(
+  text: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(50))
+        .border(
+          BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant,
+          ),
+          RoundedCornerShape(50),
+        ).clickable(onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 10.dp),
+  ) {
+    Text(
+      text = text,
+      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+      color = MaterialTheme.colorScheme.onSurface,
+      textAlign = TextAlign.Center,
+    )
+  }
+}
+

@@ -50,12 +50,14 @@ import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.IntroSegmentProvider
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
+import app.gyrolet.mpvrx.preferences.SeekingStyle
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.NotificationStyle
 import app.gyrolet.mpvrx.ui.player.PlayerOrientation
+import app.gyrolet.mpvrx.ui.player.SeekSensitivity
 import app.gyrolet.mpvrx.ui.player.screenshot.ScreenshotFormat
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
@@ -471,18 +473,28 @@ object PlayerPreferencesScreen : Screen {
 
               PreferenceDivider()
 
-              val useThumbFastSeekPreview by preferences.useThumbFastSeekPreview.collectAsState()
-              SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_player_seek_preview_thumbfast_title),
-                value = useThumbFastSeekPreview,
-                onValueChange = preferences.useThumbFastSeekPreview::set,
-                title = { Text(stringResource(R.string.pref_player_seek_preview_thumbfast_title)) },
-                summary = {
-                  Text(
-                    stringResource(R.string.pref_player_seek_preview_thumbfast_summary),
-                    color = MaterialTheme.colorScheme.outline,
-                  )
-                },
+              val seekingStyle by preferences.seekingStyle.collectAsState()
+              ListPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_player_seeking_style_title),
+                value = seekingStyle,
+                onValueChange = preferences.seekingStyle::set,
+                values = SeekingStyle.entries,
+                valueToText = { AnnotatedString(resources.getString(it.titleRes)) },
+                title = { Text(stringResource(R.string.pref_player_seeking_style_title)) },
+                summary = { Text(stringResource(seekingStyle.summaryRes), color = MaterialTheme.colorScheme.outline) },
+              )
+
+              PreferenceDivider()
+
+              val seekSensitivity by preferences.seekSensitivity.collectAsState()
+              ListPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_player_seeking_sensitivity_title),
+                value = seekSensitivity,
+                onValueChange = preferences.seekSensitivity::set,
+                values = SeekSensitivity.entries,
+                valueToText = { AnnotatedString(resources.getString(it.titleRes)) },
+                title = { Text(stringResource(R.string.pref_player_seeking_sensitivity_title)) },
+                summary = { Text(stringResource(seekSensitivity.titleRes), color = MaterialTheme.colorScheme.outline) },
               )
 
               PreferenceDivider()

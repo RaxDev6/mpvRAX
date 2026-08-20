@@ -263,7 +263,7 @@ fun SeekbarWithTimers(
   bufferDuration: Float? = null,
   isPortrait: Boolean = false,
   applyHorizontalPadding: Boolean = true,
-  timerTextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+  timerTextColor: Color = MaterialTheme.colorScheme.onSurface,
   modifier: Modifier = Modifier,
 ) {
   val clickEvent = LocalPlayerButtonsClickEvent.current
@@ -291,114 +291,57 @@ fun SeekbarWithTimers(
     }
   }
 
-  if (isPortrait) {
-    Column(
-      modifier =
-        modifier
-          .fillMaxWidth()
-          .then(if (applyHorizontalPadding) Modifier.padding(horizontal = MaterialTheme.spacing.large) else Modifier),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      SeekbarContent(
-        positionProvider = { if (isUserInteracting) userPosition else animatedPosition.value },
-        committedPosition = committedPosition,
-        duration = duration,
-        chapters = chapters,
-        skipSegments = skipSegments,
-        paused = paused,
-        isPortrait = isPortrait,
-        isUserInteracting = isUserInteracting,
-        seekbarStyle = seekbarStyle,
-        useWavySeekbar = useWavySeekbar,
-        loopStart = loopStart,
-        loopEnd = loopEnd,
-        bufferDuration = bufferDuration,
-        onUserInteractionChange = { isUserInteracting = it },
-        onUserPositionChange = { userPosition = it },
-        onValueChange = onValueChange,
-        onValueChangeFinished = onValueChangeFinished,
-        scope = scope,
-        animatedPosition = animatedPosition,
-        modifier = Modifier.fillMaxWidth().height(44.dp), // Taller for visibility
-      )
+  Row(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .height(48.dp)
+        .then(if (applyHorizontalPadding) Modifier.padding(horizontal = MaterialTheme.spacing.medium) else Modifier),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    VideoTimer(
+      value = if (isUserInteracting) userPosition else position,
+      isInverted = timersInverted.first,
+      textColor = timerTextColor,
+      onClick = {
+        clickEvent()
+        positionTimerOnClick()
+      },
+    )
 
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        VideoTimer(
-          value = if (isUserInteracting) userPosition else position,
-          isInverted = timersInverted.first,
-          textColor = timerTextColor,
-          onClick = {
-            clickEvent()
-            positionTimerOnClick()
-          },
-        )
+    SeekbarContent(
+      positionProvider = { if (isUserInteracting) userPosition else animatedPosition.value },
+      committedPosition = committedPosition,
+      duration = duration,
+      chapters = chapters,
+      skipSegments = skipSegments,
+      paused = paused,
+      isPortrait = isPortrait,
+      isUserInteracting = isUserInteracting,
+      seekbarStyle = seekbarStyle,
+      useWavySeekbar = useWavySeekbar,
+      loopStart = loopStart,
+      loopEnd = loopEnd,
+      bufferDuration = bufferDuration,
+      onUserInteractionChange = { isUserInteracting = it },
+      onUserPositionChange = { userPosition = it },
+      onValueChange = onValueChange,
+      onValueChangeFinished = onValueChangeFinished,
+      scope = scope,
+      animatedPosition = animatedPosition,
+      modifier = Modifier.weight(1f).height(48.dp),
+    )
 
-        VideoTimer(
-          value = if (timersInverted.second) position - duration else duration,
-          isInverted = timersInverted.second,
-          textColor = timerTextColor,
-          onClick = {
-            clickEvent()
-            durationTimerOnCLick()
-          },
-        )
-      }
-    }
-  } else {
-    Row(
-      modifier = modifier.height(48.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-      VideoTimer(
-        value = if (isUserInteracting) userPosition else position,
-        isInverted = timersInverted.first,
-        textColor = timerTextColor,
-        onClick = {
-          clickEvent()
-          positionTimerOnClick()
-        },
-        modifier = Modifier.width(60.dp),
-      )
-
-      SeekbarContent(
-        positionProvider = { if (isUserInteracting) userPosition else animatedPosition.value },
-        committedPosition = committedPosition,
-        duration = duration,
-        chapters = chapters,
-        skipSegments = skipSegments,
-        paused = paused,
-        isPortrait = isPortrait,
-        isUserInteracting = isUserInteracting,
-        seekbarStyle = seekbarStyle,
-        useWavySeekbar = useWavySeekbar,
-        loopStart = loopStart,
-        loopEnd = loopEnd,
-        bufferDuration = bufferDuration,
-        onUserInteractionChange = { isUserInteracting = it },
-        onUserPositionChange = { userPosition = it },
-        onValueChange = onValueChange,
-        onValueChangeFinished = onValueChangeFinished,
-        scope = scope,
-        animatedPosition = animatedPosition,
-        modifier = Modifier.weight(1f).height(48.dp),
-      )
-
-      VideoTimer(
-        value = if (timersInverted.second) position - duration else duration,
-        isInverted = timersInverted.second,
-        textColor = timerTextColor,
-        onClick = {
-          clickEvent()
-          durationTimerOnCLick()
-        },
-        modifier = Modifier.width(60.dp),
-      )
-    }
+    VideoTimer(
+      value = if (timersInverted.second) position - duration else duration,
+      isInverted = timersInverted.second,
+      textColor = timerTextColor,
+      onClick = {
+        clickEvent()
+        durationTimerOnCLick()
+      },
+    )
   }
 }
 
@@ -450,7 +393,8 @@ private fun SeekbarContent(
     }
   val overlayTrackHeight =
     when (seekbarStyle) {
-      SeekbarStyle.Normal -> 8.dp
+      SeekbarStyle.Timeline -> 2.5.dp
+      SeekbarStyle.Normal -> 3.dp
       SeekbarStyle.Slim ->
         when {
           isVisuallyInteracting -> 15.dp
@@ -514,6 +458,15 @@ private fun SeekbarContent(
       contentAlignment = Alignment.Center,
     ) {
       when (seekbarStyle) {
+        SeekbarStyle.Timeline -> {
+          TimelineSeekbar(
+            position = safeCommittedPosition,
+            thumbPosition = safeThumbPosition,
+            duration = safeDuration,
+            chapters = seekerSegments,
+            bufferDuration = bufferDuration,
+          )
+        }
         SeekbarStyle.Normal -> {
           NormalSeekbar(
             position = safeCommittedPosition,
@@ -675,6 +628,51 @@ private fun SeekbarContent(
   }
 }
 
+@Composable
+private fun TimelineSeekbar(
+  position: Float,
+  thumbPosition: Float,
+  duration: Float,
+  chapters: List<Segment>,
+  bufferDuration: Float?,
+  modifier: Modifier = Modifier,
+) {
+  val safeDuration = duration.takeIf { it.isFinite() && it > 0f } ?: 0.1f
+  val range = 0f..safeDuration
+  val playedPosition = position.coerceIn(range)
+  val safeThumbPosition = thumbPosition.coerceIn(range)
+
+  Seeker(
+    value = playedPosition,
+    thumbValue = safeThumbPosition,
+    range = range,
+    readAheadValue =
+      normalizedReadAheadValue(
+        bufferPosition = bufferDuration,
+        playedPosition = playedPosition,
+        duration = safeDuration,
+      ).coerceIn(range),
+    segments = chapters,
+    colors =
+      SeekerDefaults.seekerColors(
+        progressColor = MaterialTheme.colorScheme.primary,
+        thumbColor = MaterialTheme.colorScheme.primary,
+        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+        readAheadColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+      ),
+    dimensions =
+      SeekerDefaults.seekerDimensions(
+        trackHeight = 2.5.dp,
+        progressHeight = 2.5.dp,
+        thumbRadius = 8.dp,
+        gap = 0.dp,
+      ),
+    onValueChange = {},
+    onValueChangeFinished = {},
+    modifier = modifier.fillMaxWidth(),
+  )
+}
+
 /**
  * A conventional media timeline with a circular thumb, buffered range, and chapter segments.
  * Touch handling remains in [SeekbarContent] so every style has the same seek behavior.
@@ -691,10 +689,11 @@ private fun NormalSeekbar(
   val safeDuration = duration.takeIf { it.isFinite() && it > 0f } ?: 0.1f
   val range = 0f..safeDuration
   val playedPosition = position.coerceIn(range)
+  val safeThumbPosition = thumbPosition.coerceIn(range)
 
   Seeker(
     value = playedPosition,
-    thumbValue = thumbPosition.coerceIn(range),
+    thumbValue = safeThumbPosition,
     range = range,
     readAheadValue =
       normalizedReadAheadValue(
@@ -707,8 +706,15 @@ private fun NormalSeekbar(
       SeekerDefaults.seekerColors(
         progressColor = MaterialTheme.colorScheme.primary,
         thumbColor = MaterialTheme.colorScheme.primary,
-        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-        readAheadColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+        readAheadColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+      ),
+    dimensions =
+      SeekerDefaults.seekerDimensions(
+        trackHeight = 3.dp,
+        progressHeight = 3.dp,
+        thumbRadius = 7.5.dp,
+        gap = 2.dp,
       ),
     onValueChange = {},
     onValueChangeFinished = {},
@@ -728,7 +734,7 @@ fun SeekThumbnailPreviewBubble(
   modifier: Modifier = Modifier,
 ) {
   AnimatedVisibility(
-    visible = visible && duration > 0f,
+    visible = visible && duration > 0f && (bitmap != null || isLoading),
     enter = fadeIn(),
     exit = fadeOut(),
     modifier = modifier.fillMaxWidth(),
@@ -748,29 +754,6 @@ fun SeekThumbnailPreviewBubble(
             .width(previewWidth),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        chapterTitle?.takeIf { it.isNotBlank() }?.let { title ->
-          Surface(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .padding(bottom = 5.dp),
-            shape = RoundedCornerShape(999.dp),
-            color = Color.Black.copy(alpha = 0.82f),
-            contentColor = Color.White,
-            tonalElevation = 0.dp,
-          ) {
-            Text(
-              text = title,
-              modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.SemiBold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              textAlign = TextAlign.Center,
-            )
-          }
-        }
-
         Surface(
           modifier =
             Modifier
@@ -784,39 +767,16 @@ fun SeekThumbnailPreviewBubble(
           tonalElevation = 0.dp,
           shadowElevation = 12.dp,
         ) {
-            val imageBitmap = remember(bitmap) { bitmap?.takeIf { !it.isRecycled }?.asImageBitmap() }
-            if (imageBitmap != null) {
-              Image(
-                bitmap = imageBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-              )
-            } else {
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)),
-              )
-            }
-
-            if (isLoading) {
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.20f)),
-                contentAlignment = Alignment.Center,
-              ) {
-                CircularProgressIndicator(
-                  modifier = Modifier.size(18.dp),
-                  color = Color.White,
-                  strokeWidth = 2.dp,
-                )
-              }
-            }
+          val imageBitmap = remember(bitmap) { bitmap?.takeIf { !it.isRecycled }?.asImageBitmap() }
+          if (imageBitmap != null) {
+            Image(
+              bitmap = imageBitmap,
+              contentDescription = null,
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.fillMaxSize(),
+            )
           }
+        }
 
         Surface(
           modifier = Modifier.padding(top = 6.dp),
@@ -1295,17 +1255,34 @@ fun SeekbarStylePreview(
       val centerY = size.height / 2f
 
       when (style) {
-        SeekbarStyle.Normal -> {
-          val trackHeight = 4.dp.toPx()
-          val thumbRadius = 7.dp.toPx()
+        SeekbarStyle.Timeline -> {
+          val trackHeight = 2.5.dp.toPx()
+          val thumbRadius = 8.dp.toPx()
           drawRoundRect(
-            color = primaryColor.copy(alpha = 0.24f),
+            color = primaryColor.copy(alpha = 0.35f),
             topLeft = Offset(0f, centerY - trackHeight / 2f),
             size = Size(size.width, trackHeight),
             cornerRadius = CornerRadius(trackHeight / 2f),
           )
           drawRoundRect(
-            color = primaryColor.copy(alpha = 0.55f),
+            color = primaryColor,
+            topLeft = Offset(0f, centerY - trackHeight / 2f),
+            size = Size(playedPx, trackHeight),
+            cornerRadius = CornerRadius(trackHeight / 2f),
+          )
+          drawCircle(primaryColor, radius = thumbRadius, center = Offset(playedPx, centerY))
+        }
+        SeekbarStyle.Normal -> {
+          val trackHeight = 3.dp.toPx()
+          val thumbRadius = 7.5.dp.toPx()
+          drawRoundRect(
+            color = primaryColor.copy(alpha = 0.35f),
+            topLeft = Offset(0f, centerY - trackHeight / 2f),
+            size = Size(size.width, trackHeight),
+            cornerRadius = CornerRadius(trackHeight / 2f),
+          )
+          drawRoundRect(
+            color = primaryColor,
             topLeft = Offset(0f, centerY - trackHeight / 2f),
             size = Size(playedPx, trackHeight),
             cornerRadius = CornerRadius(trackHeight / 2f),
@@ -1452,7 +1429,7 @@ fun VideoTimer(
   value: Float,
   isInverted: Boolean,
   modifier: Modifier = Modifier,
-  textColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+  textColor: Color = MaterialTheme.colorScheme.onSurface,
   onClick: () -> Unit = {},
 ) {
   val seconds = value.toInt()
@@ -1463,14 +1440,18 @@ fun VideoTimer(
       modifier
         .clickable(
           interactionSource = interactionSource,
-          indication = ripple(),
+          indication = ripple(bounded = false, radius = 20.dp),
           onClick = onClick,
-        ).padding(horizontal = 4.dp)
+        ).padding(horizontal = 6.dp)
         .wrapContentHeight(Alignment.CenterVertically),
     text = timeText,
     color = textColor,
     textAlign = TextAlign.Center,
-    style = MaterialTheme.typography.labelSmall,
+    style =
+      MaterialTheme.typography.bodyMedium.copy(
+        fontWeight = FontWeight.SemiBold,
+        fontFeatureSettings = "tnum",
+      ),
   )
 }
 

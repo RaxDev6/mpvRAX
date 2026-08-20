@@ -119,7 +119,9 @@ class App :
 
   override fun onActivityStarted(activity: Activity) {
     if (startedActivityCount++ == 0) {
-      getKoin().get<app.gyrolet.mpvrx.domain.syncplay.SyncplayManager>().onAppForegrounded()
+      applicationScope.launch(Dispatchers.IO) {
+        getKoin().get<app.gyrolet.mpvrx.domain.syncplay.SyncplayManager>().onAppForegrounded()
+      }
       scheduleFastThumbnailWarmupOnce()
       scheduleMetadataMaintenanceOnce()
     }
@@ -128,7 +130,9 @@ class App :
   override fun onActivityStopped(activity: Activity) {
     startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
     if (startedActivityCount == 0 && !activity.isChangingConfigurations) {
-      getKoin().get<app.gyrolet.mpvrx.domain.syncplay.SyncplayManager>().onAppBackgrounded()
+      applicationScope.launch(Dispatchers.IO) {
+        getKoin().get<app.gyrolet.mpvrx.domain.syncplay.SyncplayManager>().onAppBackgrounded()
+      }
     }
   }
 

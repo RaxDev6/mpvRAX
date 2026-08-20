@@ -1,5 +1,5 @@
 <resources>
-  <string name="app_name" translatable="false">mpvRx</string>
+  <string name="app_name" translatable="false">mpvRax</string>
   <string name="generic_reset">Reset</string>
   <string name="generic_share">Share</string>
   <string name="generic_confirm">Confirm</string>
@@ -184,8 +184,13 @@
   <string name="pref_player_custom_skip_duration_title">Custom skip duration</string>
   <string name="pref_player_custom_skip_duration_summary">Duration to skip forward on custom skip button</string>
   <string name="pref_player_seeking_title">Seeking</string>
-  <string name="pref_player_seek_preview_thumbfast_title">Use ThumbFast seek preview</string>
-  <string name="pref_player_seek_preview_thumbfast_summary">Show a fast thumbnail bubble while scrubbing. Turn off for legacy live video seeking.</string>
+  <string name="pref_player_seeking_style_title">Seeking style</string>
+  <string name="pref_player_seeking_style_popup_title">Popup Preview</string>
+  <string name="pref_player_seeking_style_popup_summary">Floating preview window above timeline while main video continues playing undisturbed</string>
+  <string name="pref_player_seeking_style_mainscreen_title">Main Screen</string>
+  <string name="pref_player_seeking_style_mainscreen_summary">Live visual frame scrubbing directly on the main player screen</string>
+  <string name="pref_player_seek_preview_thumbfast_title">Seeking style</string>
+  <string name="pref_player_seek_preview_thumbfast_summary">Select timeline scrubbing style</string>
   <string name="pref_player_close_after_eof">Close after the end of playback</string>
   <string name="pref_player_remember_brightness">Remember display brightness</string>
   <string name="pref_player_gestures">Gestures</string>
@@ -458,9 +463,16 @@
   <string name="player_sheets_stats_page_3_desc">Cache status. Buffer health, demuxer cache, seekable ranges.</string>
   <string name="player_sheets_stats_page_4_desc">Current keybindings. List of mapped keyboard shortcuts.</string>
   <string name="player_sheets_stats_page_5_desc">Track list. Details of video, audio and subtitle tracks.</string>
+  <string name="player_aspect_original">Original</string>
   <string name="player_aspect_fit">Fit Screen</string>
-  <string name="player_aspect_crop">Crop</string>
+  <string name="player_aspect_crop">Fill / Crop</string>
   <string name="player_aspect_stretch">Stretch</string>
+  <string name="player_aspect_16_9">16:9</string>
+  <string name="player_aspect_4_3">4:3</string>
+  <string name="player_aspect_2_39">2.39:1 Cinemascope</string>
+  <string name="player_aspect_imax_1_90">1.90:1 IMAX</string>
+  <string name="player_aspect_imax_1_43">1.43:1 IMAX</string>
+  <string name="player_aspect_custom">Custom</string>
   <string name="crash_screen_title">Oops</string>
   <string name="crash_screen_subtitle">Looks like %s experienced an unexpected error. Consider sharing the crash logs in a GitHub issue.</string>
   <string name="crash_screen_logs_title">Crash logs:</string>
@@ -539,6 +551,11 @@
   <string name="pref_advanced_notification_style">Notification style</string>
   <!-- Media Info Activity -->
   <string name="pref_player_use_precise_seeking">Use precise seeking</string>
+  <string name="pref_player_seeking_sensitivity_title">Horizontal seek sensitivity</string>
+  <string name="pref_player_seeking_sensitivity_summary">Control how much time is seeked per pixel of horizontal swipe</string>
+  <string name="pref_seeking_sensitivity_high">High</string>
+  <string name="pref_seeking_sensitivity_medium">Medium</string>
+  <string name="pref_seeking_sensitivity_low">Low</string>
   <!-- Folders Preferences -->
   <string name="pref_folders_title">Folders</string>
   <string name="pref_folders_summary">Manage folder blacklist and .nomedia handling</string>
@@ -1124,6 +1141,10 @@
   <string name="btn_label_ambient">Ambience Mode</string>
   <string name="btn_label_time_network">Time + Network</string>
   <string name="btn_label_equalizer">Equalizer</string>
+  <string name="system_equalizer">System Equalizer</string>
+  <string name="sound_effects">Sound Effects</string>
+  <string name="system_equalizer_not_available">System equalizer is not available on this device.</string>
+  <string name="sound_effects_not_available">Sound effects are not available on this device.</string>
   <string name="btn_label_none">None</string>
   <string name="media_info_tab_overview">Overview</string>
   <string name="media_info_tab_video">Video</string>

@@ -17,8 +17,10 @@ import app.gyrolet.mpvrx.BuildConfig
 
 object VulkanCapabilities {
   private const val TAG = "VulkanCapabilities"
-  private const val MIN_OPEN_GL_ES_VERSION = 0x00030001
   private const val MIN_VULKAN_VERSION = 0x00403000
+
+  @Volatile
+  private var cachedSupport: Boolean? = null
 
   val isBackendIncluded: Boolean
     get() = BuildConfig.MPV_SUPPORTS_VULKAN
@@ -28,30 +30,23 @@ object VulkanCapabilities {
 
   /** Returns whether the device meets mpvRx's Vulkan renderer requirements. */
   fun isDeviceSupported(context: Context): Boolean {
+    cachedSupport?.let { return it }
     try {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         Log.d(TAG, "Vulkan unavailable: Android API ${Build.VERSION.SDK_INT} is below 33")
-        return false
-      }
-
-      val packageManager = context.packageManager
-      val configInfo = packageManager.systemAvailableFeatures.firstOrNull { it.name == null }
-      val openGlEsVersion = configInfo?.reqGlEsVersion ?: 0
-      if (openGlEsVersion < MIN_OPEN_GL_ES_VERSION) {
-        Log.d(TAG, "Vulkan unavailable: OpenGL ES version is below 3.1")
-        return false
+        return false.also { cachedSupport = it }
       }
 
       val supported =
-        packageManager.hasSystemFeature(
+        context.packageManager.hasSystemFeature(
           PackageManager.FEATURE_VULKAN_HARDWARE_VERSION,
           MIN_VULKAN_VERSION,
         )
       Log.d(TAG, "Device Vulkan 1.3 support: $supported")
-      return supported
+      return supported.also { cachedSupport = it }
     } catch (error: Exception) {
       Log.e(TAG, "Failed to check device Vulkan support", error)
-      return false
+      return false.also { cachedSupport = it }
     }
   }
 }

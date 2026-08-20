@@ -1,4 +1,4 @@
-﻿<?xml version='1.0' encoding='UTF-8'?>
+<?xml version='1.0' encoding='UTF-8'?>
 <resources>
   <string name="generic_reset">Réinitialiser</string>
   <string name="generic_share">Partager</string>
@@ -1515,7 +1515,7 @@ Veuillez redémarrer l’application pour appliquer toutes les modifications.</s
   <string name="syncplay_connecting">Connexion…</string>
   <string name="syncplay_player_status">Syncplay : %1$s (%2$d utilisateurs)</string>
   <!-- Additional synchronized strings -->
-  <string name="app_name">mpvRx</string>
+  <string name="app_name">mpvRax</string>
   <string name="github_repo_url">https://github.com/Riteshp2001/mpvRx</string>
   <string name="hdr_mode_bt2020">BT.2020</string>
   <string name="hdr_mode_bt2100_hlg">BT.2100 HLG</string>
