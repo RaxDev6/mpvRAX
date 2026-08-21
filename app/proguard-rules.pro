@@ -96,6 +96,11 @@
 -keep class is.xyz.mpv.** { *; }
 -keepclassmembers class is.xyz.mpv.** { *; }
 
+# Media & Playback Services
+-keep class app.gyrolet.mpvrx.ui.player.MediaPlaybackService { *; }
+-keep class androidx.media.** { *; }
+-keep class android.support.v4.media.** { *; }
+
 # DLNA / UPnP / Casting
 -keep class app.gyrolet.mpvrx.ui.cast.** { *; }
 -keep class fi.iki.elonen.** { *; }

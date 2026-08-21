@@ -9,8 +9,11 @@
 
 package app.gyrolet.mpvrx.ui.preferences
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -252,6 +257,52 @@ object PlayerControlsPreferencesScreen : Screen {
                 if (index < SeekbarStyle.entries.size - 1) {
                   PreferenceDivider()
                 }
+              }
+
+              PreferenceDivider()
+
+              var showTimelineColorDialog by remember { mutableStateOf(false) }
+              val startTimeColor by playerPrefs.timelineStartTimeColor.collectAsState()
+              val endTimeColor by playerPrefs.timelineEndTimeColor.collectAsState()
+
+              me.zhanghai.compose.preference.Preference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_timeline_time_text_color_title),
+                title = { Text(stringResource(R.string.pref_timeline_time_text_color_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_timeline_time_text_color_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                icon = {
+                  Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Box(
+                      modifier =
+                        Modifier
+                          .size(18.dp)
+                          .background(Color(startTimeColor), CircleShape)
+                          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    )
+                    Box(
+                      modifier =
+                        Modifier
+                          .size(18.dp)
+                          .background(Color(endTimeColor), CircleShape)
+                          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    )
+                  }
+                },
+                onClick = { showTimelineColorDialog = true },
+              )
+
+              if (showTimelineColorDialog) {
+                app.gyrolet.mpvrx.ui.preferences.components.TimelineTimeColorDialog(
+                  playerPreferences = playerPrefs,
+                  onDismiss = { showTimelineColorDialog = false },
+                )
               }
             }
           }

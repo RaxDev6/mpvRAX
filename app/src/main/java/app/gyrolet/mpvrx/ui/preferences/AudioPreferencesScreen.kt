@@ -69,12 +69,18 @@ import org.koin.compose.koinInject
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import app.gyrolet.mpvrx.preferences.AudioSeekbarStyle
+import app.gyrolet.mpvrx.preferences.SeekbarStyle
 import app.gyrolet.mpvrx.ui.browser.music.MusicTab
+import app.gyrolet.mpvrx.ui.player.controls.components.SeekbarStyleLivePreview
+
 
 @Serializable
 object AudioPreferencesScreen : Screen {
@@ -343,6 +349,53 @@ object AudioPreferencesScreen : Screen {
                   )
                 },
               )
+            }
+          }
+
+          item {
+            PreferenceSectionHeader(title = stringResource(R.string.pref_audio_seekbar_style_title))
+          }
+
+          item {
+            val audioSeekbarStyle by preferences.audioSeekbarStyle.collectAsState()
+            PreferenceCard {
+              AudioSeekbarStyle.entries.forEachIndexed { index, style ->
+                val mappedStyle = when (style) {
+                  AudioSeekbarStyle.Timeline -> SeekbarStyle.Timeline
+                  AudioSeekbarStyle.Wavy -> SeekbarStyle.Wavy
+                }
+                ListItem(
+                  headlineContent = {
+                    Text(text = stringResource(style.titleRes))
+                  },
+                  supportingContent = {
+                    SeekbarStyleLivePreview(
+                      style = mappedStyle,
+                      useWavySeekbar = true,
+                      modifier =
+                        Modifier
+                          .fillMaxWidth()
+                          .padding(top = 6.dp, bottom = 2.dp),
+                    )
+                  },
+                  trailingContent = {
+                    RadioButton(
+                      selected = audioSeekbarStyle == style,
+                      onClick = null,
+                    )
+                  },
+                  colors =
+                    androidx.compose.material3.ListItemDefaults.colors(
+                      containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                  modifier =
+                    Modifier
+                      .clickable { preferences.audioSeekbarStyle.set(style) },
+                )
+                if (index < AudioSeekbarStyle.entries.size - 1) {
+                  PreferenceDivider()
+                }
+              }
             }
           }
 

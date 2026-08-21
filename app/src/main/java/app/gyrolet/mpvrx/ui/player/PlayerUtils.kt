@@ -11,16 +11,32 @@ package app.gyrolet.mpvrx.ui.player
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
+import android.util.LruCache
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import app.gyrolet.mpvrx.domain.network.NetworkPlaybackUri
+import app.gyrolet.mpvrx.domain.thumbnail.EmbeddedArtworkResolver
 import app.gyrolet.mpvrx.ui.player.PlayerActivity.Companion.TAG
 import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.Utils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
+
 
 /**
  * Storage path constants for Android's various storage locations.
@@ -292,3 +308,92 @@ inline fun <reified T> MPVNode.toObject(json: Json): T {
   val sanitizedJson = sanitizeJsonString(jsonString)
   return json.decodeFromString<T>(sanitizedJson)
 }
+
+data class AudioPresentationMetadata(
+  val artwork: Bitmap?,
+  val artist: String?,
+)
+
+object AudioPresentationMetadataCache {
+  private const val MAX_CACHE_KB = 16 * 1024
+  private const val METADATA_ONLY_WEIGHT_KB = 64
+  private val loadMutex = Mutex()
+  private val cache =
+    object : LruCache<String, AudioPresentationMetadata>(MAX_CACHE_KB) {
+      override fun sizeOf(
+        key: String,
+        value: AudioPresentationMetadata,
+      ): Int =
+        maxOf(
+          METADATA_ONLY_WEIGHT_KB,
+          (value.artwork?.byteCount ?: 0) / 1024,
+        )
+    }
+
+  fun peek(pathOrUri: String?): AudioPresentationMetadata? {
+    if (pathOrUri.isNullOrBlank()) return null
+    return synchronized(cache) { cache.get(pathOrUri) }
+  }
+
+  suspend fun resolve(
+    context: android.content.Context,
+    pathOrUri: String,
+  ): AudioPresentationMetadata =
+    withContext(Dispatchers.IO) {
+      synchronized(cache) { cache.get(pathOrUri) }?.let { return@withContext it }
+
+      loadMutex.withLock {
+        synchronized(cache) { cache.get(pathOrUri) }?.let { return@withLock it }
+
+        val cleanPath =
+          when {
+            pathOrUri.startsWith("file://") -> pathOrUri.removePrefix("file://")
+            pathOrUri.startsWith("content://") -> null
+            else -> pathOrUri
+          }
+        val retriever = MediaMetadataRetriever()
+        val loaded =
+          try {
+            if (cleanPath != null) {
+              retriever.setDataSource(cleanPath)
+            } else {
+              retriever.setDataSource(context, Uri.parse(pathOrUri))
+            }
+
+            AudioPresentationMetadata(
+              artwork = EmbeddedArtworkResolver.decodeEmbeddedArtwork(cleanPath, retriever),
+              artist =
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                  ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+                  ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR)
+                  ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER),
+            )
+          } catch (_: Exception) {
+            AudioPresentationMetadata(artwork = null, artist = null)
+          } finally {
+            runCatching { retriever.release() }
+          }
+
+        synchronized(cache) { cache.put(pathOrUri, loaded) }
+        loaded
+      }
+    }
+}
+
+@Composable
+fun rememberAudioPresentationMetadata(pathOrUri: String?): AudioPresentationMetadata? {
+  val context = LocalContext.current
+  var metadata by remember(pathOrUri) {
+    mutableStateOf(AudioPresentationMetadataCache.peek(pathOrUri))
+  }
+  LaunchedEffect(pathOrUri) {
+    metadata =
+      if (pathOrUri.isNullOrBlank()) {
+        null
+      } else {
+        AudioPresentationMetadataCache.resolve(context, pathOrUri)
+      }
+  }
+  return metadata
+}
+

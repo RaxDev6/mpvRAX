@@ -1521,6 +1521,8 @@ fun PlayerControls(
             val position by PlaybackSession.propInt["time-pos"].collectAsStateWithLifecycle()
             val precisePosition by viewModel.precisePosition.collectAsStateWithLifecycle()
             val invertDuration by playerPreferences.invertDuration.collectAsState()
+            val timelineStartTimeColorInt by playerPreferences.timelineStartTimeColor.collectAsState()
+            val timelineEndTimeColorInt by playerPreferences.timelineEndTimeColor.collectAsState()
             val seekbarStyle by appearancePreferences.seekbarStyle.collectAsState()
             val useWavySeekbar by playerPreferences.useWavySeekbar.collectAsState()
             val displayedSeekbarPosition =
@@ -1574,6 +1576,8 @@ fun PlayerControls(
               loopEnd = abLoopB?.toFloat(),
               bufferDuration = stableDemuxerCacheTime.takeIf { showBufferedRange && it > 0f },
               isPortrait = isPortrait,
+              startTimeTextColor = Color(timelineStartTimeColorInt),
+              endTimeTextColor = Color(timelineEndTimeColorInt),
             )
           }
 

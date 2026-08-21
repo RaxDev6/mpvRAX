@@ -411,10 +411,6 @@ class PlayerActivity :
   private var mediaLoadJob: Job? = null
   @Volatile private var mediaRequestGeneration = 0L
   private var eofAdvanceJob: Job? = null
-  // Keep the old video decoder detached until mpv has completed the replacement load.
-  // Reattaching it as part of `loadfile` can make the old and new outputs overlap.
-  private var restoreVideoTrackAfterFileLoad = false
-
   @Volatile private var isAdvancingAtEof = false
 
   @Volatile private var playWhenFileLoaded = false
@@ -596,7 +592,6 @@ class PlayerActivity :
     viewModel.attachHost(this)
     viewModelHostAttached = true
     viewModel.onMpvCoreInitialized()
-    MediaPlaybackService.createNotificationChannel(this)
     setupAudio()
     setupBackPressHandler()
     setupPlayerControls()
@@ -1064,7 +1059,6 @@ class PlayerActivity :
         },
         notifyUser = viewModel::showToast,
       )
-    castPlaybackController.start()
   }
 
   private fun currentCastMediaSnapshot(): CastMediaSnapshot? {
@@ -2557,16 +2551,8 @@ class PlayerActivity :
    */
   private fun copyMPVConfigFromPreferences() {
     runCatching {
-      File(filesDir, "mpv.conf").apply {
-        if (!exists()) createNewFile()
-        val content = advancedPreferences.mpvConf.get()
-        if (content.isNotBlank()) writeText(content)
-      }
-      File(filesDir, "input.conf").apply {
-        if (!exists()) createNewFile()
-        val content = advancedPreferences.inputConf.get()
-        if (content.isNotBlank()) writeText(content)
-      }
+      writeTextFileIfChanged(File(filesDir, "mpv.conf"), advancedPreferences.mpvConf.get())
+      writeTextFileIfChanged(File(filesDir, "input.conf"), advancedPreferences.inputConf.get())
       // Ensure scripts directory exists even without user dir
       File(filesDir, "scripts").mkdirs()
       File(filesDir, "script-modules").mkdirs()
@@ -2658,9 +2644,14 @@ class PlayerActivity :
     }
   }
 
-  private fun isBackgroundPlaybackEnabled(): Boolean =
-    if (viewModel.isAudioOnly.value || isKnownAudioLaunch(intent)) audioPreferences.audioBackgroundPlayback.get()
-    else audioPreferences.backgroundPlayback.get()
+  private fun isBackgroundPlaybackEnabled(): Boolean {
+    val isAudio = viewModel.isAudioOnly.value || isKnownAudioLaunch(intent) || isCurrentMediaKnownAudio()
+    return if (isAudio) {
+      audioPreferences.audioBackgroundPlayback.get()
+    } else {
+      playerPreferences.videoBackgroundPlayback.get()
+    }
+  }
 
   private fun isDeviceScreenOffOrLocked(): Boolean {
     val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -3507,10 +3498,6 @@ class PlayerActivity :
         eofAdvanceJob = null
         isAdvancingAtEof = false
         isReady = true
-        if (restoreVideoTrackAfterFileLoad) {
-          restoreVideoTrackAfterFileLoad = false
-          PlaybackSession.setPropertyString("vid", "auto")
-        }
         if (playWhenFileLoaded) {
           playWhenFileLoaded = false
         }
@@ -4705,9 +4692,6 @@ class PlayerActivity :
             }
           }
 
-          // Tear down the outgoing video track before replacing the file.
-          restoreVideoTrackAfterFileLoad = !disableVideoOnFallback
-          PlaybackSession.setPropertyString("vid", "no")
           val networkPath = sourceIntent.getStringExtra("network_file_path")
           val networkConnectionId = sourceIntent.getLongExtra("network_connection_id", -1L)
           val networkSource =
@@ -5359,6 +5343,7 @@ class PlayerActivity :
     // Get media info before starting service
     val artist = runCatching { PlaybackSession.getPropertyString("metadata/artist") }.getOrNull() ?: ""
 
+    val isAudio = viewModel.isAudioOnly.value || isKnownAudioLaunch(this.intent) || isCurrentMediaKnownAudio()
     // Pass media info via intent extras
     val intent =
       Intent(this, MediaPlaybackService::class.java).apply {
@@ -5366,7 +5351,8 @@ class PlayerActivity :
         putExtra("media_artist", artist)
         putExtra("media_uri", currentDurableMediaUri())
         putExtra("media_identifier", mediaIdentifier)
-        putExtra("audio_background_playback", viewModel.isAudioOnly.value)
+        putExtra("audio_background_playback", isAudio)
+        putExtra("is_audio", isAudio)
       }
 
     try {
@@ -5484,7 +5470,7 @@ class PlayerActivity :
 
   /** Toggles video background playback without changing the audio-player setting. */
   fun toggleBackgroundPlayback() {
-    val enabled = !audioPreferences.backgroundPlayback.get()
+    val enabled = !playerPreferences.videoBackgroundPlayback.get()
 
     if (enabled && !shouldShowPlaybackNotification()) {
       Toast
@@ -5496,7 +5482,7 @@ class PlayerActivity :
       return
     }
 
-    audioPreferences.backgroundPlayback.set(enabled)
+    playerPreferences.videoBackgroundPlayback.set(enabled)
 
     if (enabled) {
       ensureNotificationAccessForPlayback(allowUserPrompt = true)
@@ -5523,7 +5509,7 @@ class PlayerActivity :
       }
       BackgroundPlaybackStartResult.PendingPermission -> pendingBackgroundTransition = true
       BackgroundPlaybackStartResult.Blocked -> {
-        audioPreferences.backgroundPlayback.set(false)
+        playerPreferences.videoBackgroundPlayback.set(false)
         isBackgroundPlaybackSessionActive = false
         pendingBackgroundTransition = false
       }

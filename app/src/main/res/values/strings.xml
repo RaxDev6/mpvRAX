@@ -189,6 +189,13 @@
   <string name="pref_player_seeking_style_popup_summary">Floating preview window above timeline while main video continues playing undisturbed</string>
   <string name="pref_player_seeking_style_mainscreen_title">Main Screen</string>
   <string name="pref_player_seeking_style_mainscreen_summary">Live visual frame scrubbing directly on the main player screen</string>
+  <string name="pref_timeline_time_text_color_title">Timeline Time Text Color</string>
+  <string name="pref_timeline_time_text_color_summary">Customize start and end timestamp colors independently</string>
+  <string name="pref_timeline_start_time_color_label">Start Time (Left)</string>
+  <string name="pref_timeline_end_time_color_label">End Time (Right)</string>
+  <string name="pref_timeline_time_color_reset_both">Reset All</string>
+  <string name="pref_timeline_time_color_presets">Presets</string>
+  <string name="pref_timeline_time_color_custom">Custom RGB</string>
   <string name="pref_player_seek_preview_thumbfast_title">Seeking style</string>
   <string name="pref_player_seek_preview_thumbfast_summary">Select timeline scrubbing style</string>
   <string name="pref_player_close_after_eof">Close after the end of playback</string>
@@ -509,10 +516,10 @@
   </plurals>
   <!-- Background Playback -->
   <string name="background_playback_title">Background playback</string>
-  <string name="pref_audio_background_playback_title">Audio Player Background Playback</string>
-  <string name="pref_audio_background_playback_summary">Keep audio playing when leaving the audio player or turning off screen</string>
-  <string name="pref_video_background_playback_title">Video Player Background Playback</string>
-  <string name="pref_video_background_playback_summary">Keep video audio playing when leaving the video player or turning off screen</string>
+  <string name="pref_audio_background_playback_title">Auto background audio playback</string>
+  <string name="pref_audio_background_playback_summary">Continue audio playback when leaving the app or turning off the screen</string>
+  <string name="pref_video_background_playback_title">Auto background video playback</string>
+  <string name="pref_video_background_playback_summary">Continue video playback when leaving the player or turning off the screen</string>
   <string name="deselect_all">Deselect All</string>
   <string name="select_all">Select All</string>
   <string name="invert_selection">Invert Selection</string>
@@ -693,6 +700,10 @@
   <string name="pref_section_landscape_controls">Landscape Controls</string>
   <string name="pref_section_portrait_controls">Portrait Controls</string>
   <string name="pref_section_seekbar_style">Seekbar Style</string>
+  <string name="seekbar_style_timeline">Timeline</string>
+  <string name="seekbar_style_wavy">Wavy</string>
+  <string name="pref_audio_seekbar_style_title">Seekbar Style</string>
+  <string name="pref_audio_seekbar_style_summary">Choose seekbar style for audio player</string>
   <string name="pref_section_player_controls_appearance">Appearance</string>
   <string name="pref_custom_time_dialog_text">Enter custom hide time in milliseconds</string>
   <string name="pref_custom_time_label">Milliseconds</string>

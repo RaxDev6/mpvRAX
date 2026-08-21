@@ -48,8 +48,21 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.withFrameNanos
+import app.gyrolet.mpvrx.preferences.AudioSeekbarStyle
+
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -74,6 +87,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -171,102 +186,10 @@ import org.koin.compose.koinInject
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
-private data class AudioPresentationMetadata(
-  val artwork: Bitmap?,
-  val artist: String?,
-)
+import app.gyrolet.mpvrx.ui.player.AudioPresentationMetadata
+import app.gyrolet.mpvrx.ui.player.AudioPresentationMetadataCache
+import app.gyrolet.mpvrx.ui.player.rememberAudioPresentationMetadata
 
-/**
- * One bounded native-metadata pipeline for the current song, swipe previews, and queue rows.
- *
- * Previously each consumer created its own MediaMetadataRetriever (and the current track created a
- * second retriever just for artist fallback), so entering Now Playing could parse the same file
- * several times and hold several native retrievers concurrently. The cache is byte-sized by
- * artwork memory, metadata-only/missing-art entries still consume a small fixed weight, and the
- * mutex intentionally serializes cache misses to cap native decoder/retriever pressure.
- */
-private object AudioPresentationMetadataCache {
-  private const val MAX_CACHE_KB = 16 * 1024
-  private const val METADATA_ONLY_WEIGHT_KB = 64
-  private val loadMutex = Mutex()
-  private val cache =
-    object : LruCache<String, AudioPresentationMetadata>(MAX_CACHE_KB) {
-      override fun sizeOf(
-        key: String,
-        value: AudioPresentationMetadata,
-      ): Int =
-        maxOf(
-          METADATA_ONLY_WEIGHT_KB,
-          (value.artwork?.byteCount ?: 0) / 1024,
-        )
-    }
-
-  fun peek(pathOrUri: String?): AudioPresentationMetadata? {
-    if (pathOrUri.isNullOrBlank()) return null
-    return synchronized(cache) { cache.get(pathOrUri) }
-  }
-
-  suspend fun resolve(
-    context: android.content.Context,
-    pathOrUri: String,
-  ): AudioPresentationMetadata =
-    withContext(Dispatchers.IO) {
-      synchronized(cache) { cache.get(pathOrUri) }?.let { return@withContext it }
-
-      loadMutex.withLock {
-        synchronized(cache) { cache.get(pathOrUri) }?.let { return@withLock it }
-
-        val cleanPath =
-          when {
-            pathOrUri.startsWith("file://") -> pathOrUri.removePrefix("file://")
-            pathOrUri.startsWith("content://") -> null
-            else -> pathOrUri
-          }
-        val retriever = MediaMetadataRetriever()
-        val loaded =
-          try {
-            if (cleanPath != null) {
-              retriever.setDataSource(cleanPath)
-            } else {
-              retriever.setDataSource(context, Uri.parse(pathOrUri))
-            }
-
-            AudioPresentationMetadata(
-              artwork = EmbeddedArtworkResolver.decodeEmbeddedArtwork(cleanPath, retriever),
-              artist =
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                  ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
-                  ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR)
-                  ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER),
-            )
-          } catch (_: Exception) {
-            AudioPresentationMetadata(artwork = null, artist = null)
-          } finally {
-            runCatching { retriever.release() }
-          }
-
-        synchronized(cache) { cache.put(pathOrUri, loaded) }
-        loaded
-      }
-    }
-}
-
-@Composable
-private fun rememberAudioPresentationMetadata(pathOrUri: String?): AudioPresentationMetadata? {
-  val context = LocalContext.current
-  var metadata by remember(pathOrUri) {
-    mutableStateOf(AudioPresentationMetadataCache.peek(pathOrUri))
-  }
-  LaunchedEffect(pathOrUri) {
-    metadata =
-      if (pathOrUri.isNullOrBlank()) {
-        null
-      } else {
-        AudioPresentationMetadataCache.resolve(context, pathOrUri)
-      }
-  }
-  return metadata
-}
 
 @Composable
 private fun rememberAudioAlbumArt(pathOrUri: String?): Bitmap? =
@@ -326,22 +249,246 @@ private fun CuboidSpectrumCaptureEffect(
 private fun CoverArtCardImage(bitmap: Bitmap?) {
   val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
   if (imageBitmap != null) {
-    Image(
-      bitmap = imageBitmap,
-      contentDescription = null,
-      contentScale = ContentScale.Crop,
-      modifier = Modifier.fillMaxSize(),
-    )
+    androidx.compose.animation.Crossfade(
+      targetState = imageBitmap,
+      animationSpec = tween(durationMillis = 400),
+      label = "artwork_crossfade"
+    ) { targetBitmap ->
+      Image(
+        bitmap = targetBitmap,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+      )
+    }
   } else {
     Box(
-      modifier = Modifier.fillMaxSize(),
+      modifier = Modifier
+        .fillMaxSize()
+        .background(
+          Brush.linearGradient(
+            colors = listOf(
+              MaterialTheme.colorScheme.surfaceVariant,
+              MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+              MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
+            )
+          )
+        ),
       contentAlignment = Alignment.Center,
     ) {
       Icon(
         imageVector = Icons.RoundedFilled.Audiotrack,
         contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(64.dp),
+        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+        modifier = Modifier.size(72.dp),
+      )
+    }
+  }
+}
+
+@Composable
+private fun AudioProgressBar(
+  position: Float,
+  duration: Float,
+  bufferPosition: Float?,
+  seekbarStyle: AudioSeekbarStyle = AudioSeekbarStyle.Timeline,
+  isPaused: Boolean = false,
+  onSeek: (Float) -> Unit,
+  onSeekFinished: (Float) -> Unit,
+  activeColor: Color,
+  inactiveColor: Color,
+  bufferedColor: Color,
+  textColor: Color,
+  modifier: Modifier = Modifier
+) {
+  var isDragging by remember { mutableStateOf(false) }
+  var dragPosition by remember { mutableFloatStateOf(position) }
+  val animatedPosition = remember { Animatable(position) }
+
+  LaunchedEffect(position, isDragging) {
+    if (!isDragging && position != animatedPosition.value) {
+      animatedPosition.animateTo(
+        targetValue = position,
+        animationSpec = spring(
+          dampingRatio = Spring.DampingRatioNoBouncy,
+          stiffness = Spring.StiffnessMediumLow
+        )
+      )
+    }
+  }
+
+  var phaseOffset by remember { mutableFloatStateOf(0f) }
+  LaunchedEffect(isPaused, seekbarStyle) {
+    if (!isPaused && seekbarStyle == AudioSeekbarStyle.Wavy) {
+      while (true) {
+        withFrameNanos { _ ->
+          phaseOffset = (phaseOffset + 1.5f) % 360f
+        }
+      }
+    }
+  }
+
+  val displayPosition = if (isDragging) dragPosition else animatedPosition.value
+  val progressFraction = if (duration > 0f) (displayPosition / duration).coerceIn(0f, 1f) else 0f
+  val bufferFraction = if (duration > 0f && bufferPosition != null) {
+    (bufferPosition / duration).coerceIn(progressFraction, 1f)
+  } else {
+    progressFraction
+  }
+
+  Column(modifier = modifier.fillMaxWidth()) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(28.dp)
+        .pointerInput(duration) {
+          if (duration <= 0f) return@pointerInput
+          awaitPointerEventScope {
+            while (true) {
+              val down = awaitFirstDown()
+              isDragging = true
+              val initialFraction = (down.position.x / size.width).coerceIn(0f, 1f)
+              dragPosition = initialFraction * duration
+              onSeek(dragPosition)
+
+              var drag = down
+              while (true) {
+                val event = awaitPointerEvent()
+                val anyPressed = event.changes.any { it.pressed }
+                if (!anyPressed) break
+                val pointer = event.changes.firstOrNull { it.id == drag.id } ?: event.changes.first()
+                drag = pointer
+                val fraction = (pointer.position.x / size.width).coerceIn(0f, 1f)
+                dragPosition = fraction * duration
+                onSeek(dragPosition)
+                pointer.consume()
+              }
+
+              isDragging = false
+              onSeekFinished(dragPosition)
+            }
+          }
+        },
+      contentAlignment = Alignment.Center
+    ) {
+      Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
+        val width = size.width
+        val height = size.height
+        val centerY = height / 2f
+
+        if (seekbarStyle == AudioSeekbarStyle.Wavy) {
+          val waveAmplitude = 4.dp.toPx()
+          val waveLength = 48.dp.toPx()
+          val strokeWidth = 3.dp.toPx()
+
+          // Draw active wavy path
+          val activeWidth = progressFraction * width
+          if (activeWidth > 0f) {
+            val activePath = Path().apply {
+              moveTo(0f, centerY)
+              var x = 0f
+              val step = 3.dp.toPx()
+              while (x <= activeWidth) {
+                val rad = ((x + phaseOffset * 3f) / waveLength) * 2f * Math.PI.toFloat()
+                val y = centerY + kotlin.math.sin(rad) * waveAmplitude
+                lineTo(x, y)
+                x += step
+              }
+            }
+            drawPath(
+              path = activePath,
+              color = activeColor,
+              style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+          }
+
+          // Draw remaining wavy path
+          if (activeWidth < width) {
+            val inactivePath = Path().apply {
+              val firstRad = ((activeWidth + phaseOffset * 3f) / waveLength) * 2f * Math.PI.toFloat()
+              moveTo(activeWidth, centerY + kotlin.math.sin(firstRad) * waveAmplitude)
+              var x = activeWidth
+              val step = 3.dp.toPx()
+              while (x <= width) {
+                val rad = ((x + phaseOffset * 3f) / waveLength) * 2f * Math.PI.toFloat()
+                val y = centerY + kotlin.math.sin(rad) * waveAmplitude
+                lineTo(x, y)
+                x += step
+              }
+            }
+            drawPath(
+              path = inactivePath,
+              color = inactiveColor,
+              style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+          }
+
+          // Thumb on the wavy line
+          val thumbRad = ((activeWidth + phaseOffset * 3f) / waveLength) * 2f * Math.PI.toFloat()
+          val thumbY = centerY + kotlin.math.sin(thumbRad) * waveAmplitude
+          val thumbRadius = if (isDragging) 8.dp.toPx() else 6.dp.toPx()
+          drawCircle(
+            color = activeColor,
+            radius = thumbRadius,
+            center = Offset(activeWidth, thumbY)
+          )
+        } else {
+          // Timeline style (straight line)
+          val cornerRadius = CornerRadius(4.dp.toPx())
+
+          // Inactive track
+          drawRoundRect(
+            color = inactiveColor,
+            topLeft = Offset(0f, centerY - 2.dp.toPx()),
+            size = Size(width, 4.dp.toPx()),
+            cornerRadius = cornerRadius
+          )
+
+          // Buffered track
+          if (bufferFraction > progressFraction) {
+            drawRoundRect(
+              color = bufferedColor,
+              topLeft = Offset(progressFraction * width, centerY - 2.dp.toPx()),
+              size = Size((bufferFraction - progressFraction) * width, 4.dp.toPx()),
+              cornerRadius = cornerRadius
+            )
+          }
+
+          // Active track
+          drawRoundRect(
+            color = activeColor,
+            topLeft = Offset(0f, centerY - 2.dp.toPx()),
+            size = Size(progressFraction * width, 4.dp.toPx()),
+            cornerRadius = cornerRadius
+          )
+
+          // Thumb indicator
+          val thumbRadius = if (isDragging) 8.dp.toPx() else 6.dp.toPx()
+          drawCircle(
+            color = activeColor,
+            radius = thumbRadius,
+            center = Offset(progressFraction * width, centerY)
+          )
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(4.dp))
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Text(
+        text = formatSec(displayPosition.toLong()),
+        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+        color = textColor
+      )
+      Text(
+        text = formatSec(duration.toLong()),
+        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+        color = textColor
       )
     }
   }
@@ -365,6 +512,8 @@ fun AudioPlayerControls(
   val paused by PlaybackSession.propBoolean["pause"].collectAsState()
   val duration by PlaybackSession.propInt["duration"].collectAsState()
   val preciseDuration by viewModel.preciseDuration.collectAsState()
+
+  var isExpandedMode by rememberSaveable { mutableStateOf(true) }
 
   var showInPlaceLyrics by rememberSaveable { mutableStateOf(false) }
   var wasLyricsActiveBeforeLandscape by rememberSaveable { mutableStateOf(false) }
@@ -641,6 +790,31 @@ fun AudioPlayerControls(
     }
   }
 
+  val activeAccentColor by produceState<Color>(
+    initialValue = colorScheme.primary,
+    key1 = albumArtBitmap,
+  ) {
+    if (albumArtBitmap == null) {
+      value = colorScheme.primary
+      return@produceState
+    }
+    withContext(Dispatchers.Default) {
+      runCatching {
+        val palette = Palette.from(albumArtBitmap).maximumColorCount(16).generate()
+        val vibrant = palette.getVibrantColor(
+          palette.getDominantColor(
+            palette.getMutedColor(0)
+          )
+        )
+        if (vibrant != 0) Color(vibrant) else colorScheme.primary
+      }.onSuccess { color ->
+        value = color
+      }.onFailure {
+        value = colorScheme.primary
+      }
+    }
+  }
+
   val targetTopColor = if (ambientModeEnabled && (!showVisualizer || showInPlaceLyrics)) (ambientColors?.first ?: Color.Transparent) else Color.Transparent
   val targetBottomColor = if (ambientModeEnabled && (!showVisualizer || showInPlaceLyrics)) (ambientColors?.second ?: Color.Transparent) else Color.Transparent
 
@@ -720,6 +894,14 @@ fun AudioPlayerControls(
           modifier = Modifier.align(Alignment.CenterEnd),
           verticalAlignment = Alignment.CenterVertically,
         ) {
+          ReactiveIconButton(onClick = { isExpandedMode = !isExpandedMode }) {
+            Icon(
+              imageVector = Icons.RoundedFilled.FitScreen,
+              contentDescription = "Toggle Compact/Expanded Mode",
+              tint = if (!isExpandedMode) activeAccentColor else MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.size(26.dp),
+            )
+          }
           ReactiveIconButton(onClick = { onOpenSheet(Sheets.AudioProperties) }) {
             Icon(
               imageVector = Icons.RoundedFilled.Info,
@@ -1210,24 +1392,22 @@ fun AudioPlayerControls(
       val position by PlaybackSession.propInt["time-pos"].collectAsStateWithLifecycle()
       val precisePosition by viewModel.precisePosition.collectAsStateWithLifecycle()
       val currentPosSec = if (precisePosition > 0f) precisePosition else position?.toFloat() ?: 0f
+      val demuxerCacheTime by PlaybackSession.propDouble["demuxer-cache-time"].collectAsState()
+      val bufferPosSec = demuxerCacheTime?.toFloat()?.takeIf { it > 0f && !it.isNaN() && !it.isInfinite() }
+      val audioSeekbarStyle by audioPreferences.audioSeekbarStyle.collectAsState()
 
-      SeekbarWithTimers(
+      AudioProgressBar(
         position = currentPosSec,
-        committedPosition = currentPosSec,
         duration = currentDurSec.coerceAtLeast(1f),
-        onValueChange = { value -> viewModel.previewSeekTo(value.toInt()) },
-        onValueChangeFinished = { targetPosition -> viewModel.seekTo(targetPosition.toInt(), fast = false) },
-        timersInverted = Pair(false, invertDuration),
-        durationTimerOnCLick = { playerPreferences.invertDuration.set(!invertDuration) },
-        positionTimerOnClick = {},
-        chapters = seekbarChapters,
-        skipSegments = persistentListOf(),
-        paused = paused ?: false,
-        seekbarStyle = seekbarStyle,
-        loopStart = abLoopA?.toFloat(),
-        loopEnd = abLoopB?.toFloat(),
-        isPortrait = isPortrait,
-        applyHorizontalPadding = false,
+        bufferPosition = bufferPosSec,
+        seekbarStyle = audioSeekbarStyle,
+        isPaused = paused ?: false,
+        onSeek = { value -> viewModel.previewSeekTo(value.toInt()) },
+        onSeekFinished = { targetPosition -> viewModel.seekTo(targetPosition.toInt(), fast = false) },
+        activeColor = activeAccentColor,
+        inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
+        bufferedColor = activeAccentColor.copy(alpha = 0.45f),
+        textColor = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth(),
       )
     }
@@ -1534,35 +1714,168 @@ fun AudioPlayerControls(
           ) { resetInactivityTimer() },
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        androidx.compose.animation.AnimatedVisibility(
-          visible = !isLyricsFullscreen,
-          enter = fadeIn(animationSpec = tween(300)) + androidx.compose.animation.expandVertically(animationSpec = tween(300)),
-          exit = fadeOut(animationSpec = tween(300)) + androidx.compose.animation.shrinkVertically(animationSpec = tween(300)),
-        ) {
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            headerBar()
-            losslessBadge()
-            Spacer(modifier = Modifier.height(16.dp))
-          }
-        }
+        AnimatedContent(
+          targetState = isExpandedMode,
+          transitionSpec = {
+            fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
+          },
+          label = "portrait_layout_mode"
+        ) { expanded ->
+          if (expanded) {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+              androidx.compose.animation.AnimatedVisibility(
+                visible = !isLyricsFullscreen,
+                enter = fadeIn(animationSpec = tween(300)) + androidx.compose.animation.expandVertically(animationSpec = tween(300)),
+                exit = fadeOut(animationSpec = tween(300)) + androidx.compose.animation.shrinkVertically(animationSpec = tween(300)),
+              ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                  headerBar()
+                  losslessBadge()
+                  Spacer(modifier = Modifier.height(16.dp))
+                }
+              }
 
-        val visualizerModifier = Modifier.weight(1f).fillMaxWidth()
-        centerVisualizerView(visualizerModifier)
+              val visualizerModifier = Modifier.weight(1f).fillMaxWidth()
+              centerVisualizerView(visualizerModifier)
 
-        androidx.compose.animation.AnimatedVisibility(
-          visible = !isLyricsFullscreen,
-          enter = fadeIn(animationSpec = tween(300)) + androidx.compose.animation.expandVertically(animationSpec = tween(300)),
-          exit = fadeOut(animationSpec = tween(300)) + androidx.compose.animation.shrinkVertically(animationSpec = tween(300)),
-        ) {
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(modifier = Modifier.height(16.dp))
-            trackMetadataView()
-            Spacer(modifier = Modifier.height(16.dp))
-            seekbarView()
-            Spacer(modifier = Modifier.height(16.dp))
-            playbackControlsRow()
-            Spacer(modifier = Modifier.height(24.dp))
-            bottomActionRow()
+              androidx.compose.animation.AnimatedVisibility(
+                visible = !isLyricsFullscreen,
+                enter = fadeIn(animationSpec = tween(300)) + androidx.compose.animation.expandVertically(animationSpec = tween(300)),
+                exit = fadeOut(animationSpec = tween(300)) + androidx.compose.animation.shrinkVertically(animationSpec = tween(300)),
+              ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                  Spacer(modifier = Modifier.height(16.dp))
+                  trackMetadataView()
+                  Spacer(modifier = Modifier.height(16.dp))
+                  seekbarView()
+                  Spacer(modifier = Modifier.height(16.dp))
+                  playbackControlsRow()
+                  Spacer(modifier = Modifier.height(24.dp))
+                  bottomActionRow()
+                }
+              }
+            }
+          } else {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+              headerBar()
+              Box(
+                modifier = Modifier
+                  .weight(1f)
+                  .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+              ) {
+                Card(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clickable { isExpandedMode = true },
+                  shape = RoundedCornerShape(24.dp),
+                  colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f)
+                  ),
+                  elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                ) {
+                  Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                  ) {
+                    Box(
+                      modifier = Modifier
+                        .size(200.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                      contentAlignment = Alignment.Center
+                    ) {
+                      CoverArtCardImage(bitmap = albumArtBitmap)
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    val cleanTitle = remember(lastValidTitle, displayArtist) {
+                      cleanSongTitle(lastValidTitle, displayArtist)
+                    }
+                    Text(
+                      text = cleanTitle,
+                      style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.1.sp
+                      ),
+                      color = MaterialTheme.colorScheme.onSurface,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.basicMarquee()
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                      text = displayArtist,
+                      style = MaterialTheme.typography.bodyMedium,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.basicMarquee()
+                    )
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.Center,
+                      verticalAlignment = Alignment.CenterVertically
+                    ) {
+                      IconButton(
+                        onClick = { viewModel.playPrevious() },
+                        enabled = playlistModeEnabled,
+                        modifier = Modifier.size(48.dp)
+                      ) {
+                        Icon(
+                          imageVector = Icons.RoundedFilled.SkipPrevious,
+                          contentDescription = null,
+                          tint = if (playlistModeEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                          modifier = Modifier.size(28.dp)
+                        )
+                      }
+
+                      Spacer(modifier = Modifier.width(20.dp))
+
+                      IconButton(
+                        onClick = { viewModel.pauseUnpause() },
+                        modifier = Modifier
+                          .size(60.dp)
+                          .background(activeAccentColor, CircleShape)
+                      ) {
+                        Icon(
+                          imageVector = if (paused == true) Icons.RoundedFilled.PlayArrow else Icons.RoundedFilled.Pause,
+                          contentDescription = null,
+                          tint = Color.White,
+                          modifier = Modifier.size(32.dp)
+                        )
+                      }
+
+                      Spacer(modifier = Modifier.width(20.dp))
+
+                      IconButton(
+                        onClick = { viewModel.playNext() },
+                        enabled = playlistModeEnabled,
+                        modifier = Modifier.size(48.dp)
+                      ) {
+                        Icon(
+                          imageVector = Icons.RoundedFilled.SkipNext,
+                          contentDescription = null,
+                          tint = if (playlistModeEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                          modifier = Modifier.size(28.dp)
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

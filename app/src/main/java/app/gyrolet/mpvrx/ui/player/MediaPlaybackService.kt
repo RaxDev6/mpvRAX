@@ -330,10 +330,10 @@ class MediaPlaybackService :
 
     serviceScope.launch {
       combine(
-        audioPreferences.backgroundPlayback.changes(),
+        playerPreferences.videoBackgroundPlayback.changes(),
         audioPreferences.audioBackgroundPlayback.changes(),
       ) { videoEnabled, audioEnabled ->
-        if (usesAudioBackgroundPlayback) audioEnabled else videoEnabled
+        if (usesAudioBackgroundPlayback || notificationIsAudio) audioEnabled else videoEnabled
       }.drop(1).collect { enabled ->
         if (!enabled) {
           Log.d(TAG, "Background playback disabled; stopping service")

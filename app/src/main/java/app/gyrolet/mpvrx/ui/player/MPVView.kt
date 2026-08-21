@@ -267,7 +267,7 @@ class MPVView(
     PlaybackSession.setOptionString("framedrop", "vo")
 
     val preciseSeek = playerPreferences.usePreciseSeeking.get()
-    PlaybackSession.setOptionString("hr-seek", if (preciseSeek) "yes" else "no")
+    PlaybackSession.setOptionString("hr-seek", if (preciseSeek) "yes" else "default")
     PlaybackSession.setOptionString("hr-seek-framedrop", "yes")
 
     // Use audio-based video sync for better frame pacing with 4K HDR content.

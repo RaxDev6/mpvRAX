@@ -3808,24 +3808,26 @@ class PlayerViewModel : ViewModel(),
     val cacheKey = seekThumbnailCacheKey(source, bucket)
     val cachedBitmap = seekThumbnailCache.get(cacheKey)
     val nearestCachedBitmap = cachedBitmap ?: findNearestSeekThumbnail(source, bucket)
+
+    _seekThumbnailPreview.update { current ->
+      current.copy(
+        visible = true,
+        positionSeconds = clampedPosition,
+        fraction = fraction,
+        bitmap = cachedBitmap ?: nearestCachedBitmap ?: current.bitmap,
+        isLoading = cachedBitmap == null,
+      )
+    }
+
+    if (cachedBitmap != null) return
+
     val recentlyFailed =
       seekThumbnailFailureAt[cacheKey]?.let { failedAt ->
         SystemClock.elapsedRealtime() - failedAt < SEEK_THUMBNAIL_FAILURE_COOLDOWN_MS
       } == true
-    _seekThumbnailPreview.update {
-      it.copy(
-        visible = true,
-        positionSeconds = clampedPosition,
-        fraction = fraction,
-        bitmap = nearestCachedBitmap ?: it.bitmap,
-        isLoading = false,
-      )
-    }
-
-    if (cachedBitmap != null || recentlyFailed || cacheKey == lastQueuedSeekThumbnailKey) return
+    if (recentlyFailed) return
 
     val requestId = ++seekThumbnailRequestId
-    lastQueuedSeekThumbnailKey = cacheKey
     synchronized(seekThumbnailRequestLock) {
       pendingSeekThumbnailRequest =
         SeekThumbnailRequest(
@@ -3856,17 +3858,6 @@ class PlayerViewModel : ViewModel(),
           } else if (request.requestId == seekThumbnailRequestId) {
             _seekThumbnailPreview.update { it.copy(isLoading = false) }
           }
-          if (lastQueuedSeekThumbnailKey == seekThumbnailCacheKey(request.source, request.bucket)) {
-            lastQueuedSeekThumbnailKey = null
-          }
-
-          val hasNewerRequest =
-            synchronized(seekThumbnailRequestLock) {
-              pendingSeekThumbnailRequest != null
-            }
-          if (!hasNewerRequest && !isNetworkSeekThumbnailSource(request.source)) {
-            prefetchSeekThumbnails(request)
-          }
         }
       }
   }
@@ -3875,14 +3866,12 @@ class PlayerViewModel : ViewModel(),
     seekThumbnailWorkerJob?.cancel()
     seekThumbnailWorkerJob = null
     seekThumbnailRequestId++
-    lastQueuedSeekThumbnailKey = null
     synchronized(seekThumbnailRequestLock) {
       pendingSeekThumbnailRequest = null
     }
     _seekThumbnailPreview.update {
       it.copy(
         visible = false,
-        bitmap = null,
         isLoading = false,
       )
     }
@@ -3931,43 +3920,14 @@ class PlayerViewModel : ViewModel(),
     request: SeekThumbnailRequest,
     bitmap: Bitmap,
   ) {
-    val currentBucket = seekThumbnailBucket(_seekThumbnailPreview.value.positionSeconds)
-    if (kotlin.math.abs(request.bucket - currentBucket) <= 15) {
-      _seekThumbnailPreview.update { current ->
-        if (!current.visible) {
-          current
-        } else {
-          current.copy(
-            bitmap = bitmap,
-            isLoading = false,
-          )
-        }
-      }
-    }
-  }
-
-  private suspend fun prefetchSeekThumbnails(request: SeekThumbnailRequest) {
-    val maxBucket =
-      if (request.durationSeconds > 0f) {
-        seekThumbnailBucket(request.durationSeconds)
+    _seekThumbnailPreview.update { current ->
+      if (!current.visible) {
+        current
       } else {
-        Int.MAX_VALUE
-      }
-    for (distance in 1..SEEK_THUMBNAIL_PREFETCH_RADIUS) {
-      val hasNewerRequest =
-        synchronized(seekThumbnailRequestLock) {
-          pendingSeekThumbnailRequest != null
-        }
-      if (hasNewerRequest) return
-
-      val nextBucket = request.bucket + distance
-      if (nextBucket <= maxBucket) {
-        loadSeekThumbnail(request.source, nextBucket, request.durationSeconds)
-      }
-
-      val previousBucket = request.bucket - distance
-      if (previousBucket >= 0) {
-        loadSeekThumbnail(request.source, previousBucket, request.durationSeconds)
+        current.copy(
+          bitmap = bitmap,
+          isLoading = false,
+        )
       }
     }
   }
@@ -4111,7 +4071,6 @@ class PlayerViewModel : ViewModel(),
           PlaybackSession.getPropertyBoolean("pause") ?: false,
           doSeek = true,
         )
-        delay(150)
       } finally {
         _isSeekPending.value = false
       }

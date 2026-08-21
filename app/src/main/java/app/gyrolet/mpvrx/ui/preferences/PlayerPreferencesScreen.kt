@@ -15,12 +15,18 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,7 +43,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -60,6 +68,7 @@ import app.gyrolet.mpvrx.ui.player.PlayerOrientation
 import app.gyrolet.mpvrx.ui.player.SeekSensitivity
 import app.gyrolet.mpvrx.ui.player.screenshot.ScreenshotFormat
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
+import app.gyrolet.mpvrx.ui.preferences.components.TimelineTimeColorDialog
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.LocalShowSettingsBackArrow
 import app.gyrolet.mpvrx.ui.utils.popSafely
@@ -168,12 +177,12 @@ object PlayerPreferencesScreen : Screen {
 
               PreferenceDivider()
 
-              val videoBackgroundPlayback by audioPreferences.backgroundPlayback.collectAsState()
+              val videoBackgroundPlayback by preferences.videoBackgroundPlayback.collectAsState()
               SwitchPreference(
                 modifier = Modifier.settingsSearchTarget(R.string.pref_video_background_playback_title),
                 value = videoBackgroundPlayback,
                 onValueChange = { enabled ->
-                  audioPreferences.backgroundPlayback.set(enabled)
+                  preferences.videoBackgroundPlayback.set(enabled)
                   if (!enabled) {
                     preferences.enableVideoMiniPlayer.set(false)
                     showVideoMiniPlayerDependencyDialog = false
@@ -496,6 +505,52 @@ object PlayerPreferencesScreen : Screen {
                 title = { Text(stringResource(R.string.pref_player_seeking_sensitivity_title)) },
                 summary = { Text(stringResource(seekSensitivity.titleRes), color = MaterialTheme.colorScheme.outline) },
               )
+
+              PreferenceDivider()
+
+              var showTimelineColorDialog by remember { mutableStateOf(false) }
+              val startTimeColor by preferences.timelineStartTimeColor.collectAsState()
+              val endTimeColor by preferences.timelineEndTimeColor.collectAsState()
+
+              Preference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_timeline_time_text_color_title),
+                title = { Text(stringResource(R.string.pref_timeline_time_text_color_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_timeline_time_text_color_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                icon = {
+                  Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Box(
+                      modifier =
+                        Modifier
+                          .size(18.dp)
+                          .background(Color(startTimeColor), CircleShape)
+                          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    )
+                    Box(
+                      modifier =
+                        Modifier
+                          .size(18.dp)
+                          .background(Color(endTimeColor), CircleShape)
+                          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    )
+                  }
+                },
+                onClick = { showTimelineColorDialog = true },
+              )
+
+              if (showTimelineColorDialog) {
+                TimelineTimeColorDialog(
+                  playerPreferences = preferences,
+                  onDismiss = { showTimelineColorDialog = false },
+                )
+              }
 
               PreferenceDivider()
 

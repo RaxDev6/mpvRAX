@@ -155,3 +155,12 @@ lint/tmp/
 # Profiling
 # =========================
 *.hprof
+
+# =========================
+# Keystore and Signing Credentials
+# =========================
+*.jks
+*.keystore
+key.properties
+secrets.properties
+mpvRAX-release.jks

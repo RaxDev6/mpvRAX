@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,8 +100,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.koin.compose.koinInject
+import app.gyrolet.mpvrx.ui.player.rememberAudioPresentationMetadata
+import app.gyrolet.mpvrx.ui.player.AudioPresentationMetadata
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.geometry.Offset
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+
 
 @Composable
 fun MiniPlayer(modifier: Modifier = Modifier) {
@@ -200,7 +208,9 @@ private fun MiniPlayerContent(
   val coverArtPath =
     currentItem?.originalUri?.takeIf { it.isNotBlank() }
       ?: currentItem?.playableUri?.takeIf { it.isNotBlank() }
-  val coverArt = rememberMiniPlayerCoverArt(if (isAudioOnlyItem) coverArtPath else null)
+  val audioMetadata = rememberAudioPresentationMetadata(if (isAudioOnlyItem) coverArtPath else null)
+  val coverArt = audioMetadata?.artwork
+  val artistName = audioMetadata?.artist ?: "Unknown Artist"
 
   val coroutineScope = rememberCoroutineScope()
   var offsetX by remember { mutableFloatStateOf(0f) }
@@ -261,7 +271,7 @@ private fun MiniPlayerContent(
           },
         )
       }
-      .clip(RoundedCornerShape(20.dp))
+      .clip(RoundedCornerShape(24.dp))
       .clickable { launchPlayer() },
     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
     tonalElevation = 8.dp,
@@ -399,6 +409,22 @@ private fun MiniPlayerContent(
         }
       }
     } else {
+      val activeAccentColor = remember(coverArt) {
+        if (coverArt != null) {
+          runCatching {
+            val palette = androidx.palette.graphics.Palette.from(coverArt).maximumColorCount(16).generate()
+            val dominant = palette.getVibrantColor(
+              palette.getDominantColor(
+                palette.getMutedColor(0)
+              )
+            )
+            if (dominant != 0) Color(dominant) else null
+          }.getOrNull()
+        } else {
+          null
+        }
+      } ?: MaterialTheme.colorScheme.primary
+
       // Audio Mini Player View
       Row(
         modifier = Modifier
@@ -409,10 +435,11 @@ private fun MiniPlayerContent(
             val progressFraction = if (dur > 0f) (pos / dur).coerceIn(0f, 1f) else 0f
             if (progressFraction > 0f) {
               drawRect(
-                color = primaryContainerColor.copy(alpha = 0.35f),
+                color = activeAccentColor,
+                topLeft = Offset(0f, size.height - 3.dp.toPx()),
                 size = Size(
                   width = size.width * progressFraction,
-                  height = size.height,
+                  height = 3.dp.toPx(),
                 ),
               )
             }
@@ -424,8 +451,15 @@ private fun MiniPlayerContent(
         Box(
           modifier = Modifier
             .size(48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+              Brush.linearGradient(
+                colors = listOf(
+                  MaterialTheme.colorScheme.surfaceVariant,
+                  MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                )
+              )
+            ),
           contentAlignment = Alignment.Center,
         ) {
           val artworkImageBitmap = remember(coverArt) { coverArt?.asImageBitmap() }
@@ -456,18 +490,24 @@ private fun MiniPlayerContent(
           key(currentItem?.stableId ?: currentItem?.originalUri) {
             Text(
               text = title,
-              style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+              style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.1.sp
+              ),
               color = MaterialTheme.colorScheme.onSurface,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.basicMarquee(),
             )
           }
+          Spacer(modifier = Modifier.height(2.dp))
           Text(
-            text = if (isPlaying) "Playing" else "Paused",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = artistName,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.basicMarquee(),
           )
         }
 
@@ -482,7 +522,9 @@ private fun MiniPlayerContent(
               ),
             )
           },
-          modifier = Modifier.size(36.dp),
+          modifier = Modifier
+            .size(40.dp)
+            .background(activeAccentColor.copy(alpha = 0.15f), CircleShape),
         ) {
           AnimatedContent(
             targetState = isPlaying,
@@ -492,11 +534,13 @@ private fun MiniPlayerContent(
             Icon(
               imageVector = if (playing) Icons.RoundedFilled.Pause else Icons.RoundedFilled.PlayArrow,
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.size(26.dp),
+              tint = activeAccentColor,
+              modifier = Modifier.size(24.dp),
             )
           }
         }
+
+        Spacer(modifier = Modifier.width(4.dp))
 
         // Next Track Action Button
         IconButton(
@@ -507,7 +551,7 @@ private fun MiniPlayerContent(
               ),
             )
           },
-          modifier = Modifier.size(36.dp),
+          modifier = Modifier.size(40.dp),
         ) {
           Icon(
             imageVector = Icons.RoundedFilled.SkipNext,
@@ -516,62 +560,8 @@ private fun MiniPlayerContent(
             modifier = Modifier.size(24.dp),
           )
         }
-
-        // Close Action Button
-        IconButton(
-          onClick = { dismissPlayer() },
-          modifier = Modifier.size(32.dp),
-        ) {
-          Icon(
-            imageVector = Icons.RoundedFilled.Close,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-          )
-        }
       }
     }
   }
 }
 
-/**
- * Extracts embedded album art for the current track so the mini player can show a
- * square cover instead of a bare icon. Returns null when no artwork is available.
- */
-@Composable
-private fun rememberMiniPlayerCoverArt(pathOrUri: String?): Bitmap? {
-  val context = LocalContext.current
-  var bitmap by remember { mutableStateOf<Bitmap?>(null) }
-  LaunchedEffect(pathOrUri) {
-    if (pathOrUri.isNullOrBlank()) {
-      bitmap = null
-      return@LaunchedEffect
-    }
-    withContext(Dispatchers.IO) {
-      runCatching {
-        val cleanPath =
-          when {
-            pathOrUri.startsWith("file://") -> pathOrUri.removePrefix("file://")
-            pathOrUri.startsWith("content://") -> null
-            else -> pathOrUri
-          }
-        val retriever = MediaMetadataRetriever()
-        try {
-          if (cleanPath != null) {
-            retriever.setDataSource(cleanPath)
-          } else {
-            retriever.setDataSource(context, Uri.parse(pathOrUri))
-          }
-          EmbeddedArtworkResolver.decodeEmbeddedArtwork(cleanPath, retriever)
-        } finally {
-          runCatching { retriever.release() }
-        }
-      }.onSuccess { loaded ->
-        bitmap = loaded
-      }.onFailure {
-        bitmap = null
-      }
-    }
-  }
-  return bitmap
-}

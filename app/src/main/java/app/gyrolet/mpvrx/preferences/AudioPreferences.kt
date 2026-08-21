@@ -23,15 +23,16 @@ class AudioPreferences(
   val audioPitchCorrection = preferenceStore.getBoolean("audio_pitch_correction", true)
   val audioChannels = preferenceStore.getEnum("audio_channels", AudioChannels.AutoSafe)
   val volumeBoostCap = preferenceStore.getInt("audio_volume_boost_cap", 30)
-  val backgroundPlayback = preferenceStore.getBoolean("automatic_background_playback", false)
-  /** Audio-player-only background playback; video retains [backgroundPlayback]. */
-  val audioBackgroundPlayback = preferenceStore.getBoolean("audio_player_background_playback", false)
+  val backgroundPlayback = preferenceStore.getBoolean("auto_background_video_playback", false)
+  /** Audio-player-only background playback. */
+  val audioBackgroundPlayback = preferenceStore.getBoolean("auto_background_audio_playback", false)
   val volumeNormalization = preferenceStore.getBoolean("audio_volume_normalization", false)
   val drcEnabled = preferenceStore.getBoolean("audio_drc_enabled", false)
   val showAudioVisualizer = preferenceStore.getBoolean("show_audio_visualizer", true)
   val audioVisualizerStyle = preferenceStore.getEnum("audio_visualizer_style", AudioVisualizerStyle.Blob)
   val audioOrientation = preferenceStore.getEnum("audio_player_orientation", AudioPlayerOrientation.Auto)
   val audioAmbientMode = preferenceStore.getBoolean("audio_ambient_mode", true)
+  val audioSeekbarStyle = preferenceStore.getEnum("audio_seekbar_style", AudioSeekbarStyle.Timeline)
   val enabledMusicTabs = preferenceStore.getStringSet(
     "enabled_music_tabs",
     setOf("SONGS", "ALBUMS", "ARTISTS", "PLAYLISTS", "FOLDERS"),
@@ -48,10 +49,20 @@ class AudioPreferences(
   )
 
   init {
-    // Consolidate the old audio-only screen-lock switch into the single global setting.
+    val legacyAudioBackground = preferenceStore.getBoolean("audio_player_background_playback", false)
+    if (legacyAudioBackground.isSet()) {
+      if (!audioBackgroundPlayback.isSet()) {
+        audioBackgroundPlayback.set(legacyAudioBackground.get())
+      }
+      legacyAudioBackground.delete()
+    }
     val legacyScreenLockPlayback = preferenceStore.getBoolean("play_audio_after_screen_lock", false)
-    if (legacyScreenLockPlayback.get()) backgroundPlayback.set(true)
-    if (legacyScreenLockPlayback.isSet()) legacyScreenLockPlayback.delete()
+    if (legacyScreenLockPlayback.isSet()) {
+      if (legacyScreenLockPlayback.get() && !audioBackgroundPlayback.isSet()) {
+        audioBackgroundPlayback.set(true)
+      }
+      legacyScreenLockPlayback.delete()
+    }
   }
 }
 
@@ -86,3 +97,11 @@ enum class AudioChannels(
   Stereo(R.string.pref_audio_channels_stereo, "audio-channels", "stereo"),
   ReverseStereo(R.string.pref_audio_channels_stereo_reversed, "af", "pan=[stereo|c0=c1|c1=c0]"),
 }
+
+enum class AudioSeekbarStyle(
+  @StringRes val titleRes: Int,
+) {
+  Timeline(R.string.seekbar_style_timeline),
+  Wavy(R.string.seekbar_style_wavy),
+}
+

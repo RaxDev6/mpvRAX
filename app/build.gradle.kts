@@ -35,6 +35,30 @@ android {
   compileSdk = 37
   ndkVersion = "27.3.13750724"
 
+  val homeDir = System.getProperty("user.home")
+  var keystorePropertiesFile = file("$homeDir/.android/mpvrax-key.properties")
+  if (!keystorePropertiesFile.exists()) {
+    keystorePropertiesFile = rootProject.file("key.properties")
+  }
+  val keystoreProperties = Properties()
+  if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+  }
+
+  signingConfigs {
+    create("release") {
+      if (!keystoreProperties.isEmpty) {
+        val storeFilePath = keystoreProperties.getProperty("storeFile")
+        if (storeFilePath != null && storeFilePath.isNotEmpty()) {
+          storeFile = file(storeFilePath)
+          storePassword = keystoreProperties.getProperty("storePassword")
+          keyAlias = keystoreProperties.getProperty("keyAlias")
+          keyPassword = keystoreProperties.getProperty("keyPassword")
+        }
+      }
+    }
+  }
+
   defaultConfig {
     applicationId = "app.mpvrax.player"
     minSdk = 26
@@ -107,6 +131,7 @@ android {
 
   buildTypes {
     named("release") {
+      signingConfig = signingConfigs.getByName("release")
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(

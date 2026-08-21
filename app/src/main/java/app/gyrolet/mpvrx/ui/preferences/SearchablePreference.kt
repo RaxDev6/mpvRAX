@@ -325,6 +325,15 @@ object SearchablePreferences {
       )
       add(
         SearchablePreference(
+          titleRes = R.string.pref_timeline_time_text_color_title,
+          summaryRes = R.string.pref_timeline_time_text_color_summary,
+          keywords = listOf("timeline", "time", "color", "text", "start", "end", "timestamp", "left", "right", "seekbar", "seeking"),
+          category = "Player",
+          screen = PlayerPreferencesScreen,
+        ),
+      )
+      add(
+        SearchablePreference(
           titleRes = R.string.pref_player_custom_skip_duration_title,
           summaryRes = R.string.pref_player_custom_skip_duration_summary,
           keywords = listOf("custom skip", "skip duration", "forward", "seek", "seconds", "jump"),

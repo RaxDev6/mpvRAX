@@ -264,6 +264,8 @@ fun SeekbarWithTimers(
   isPortrait: Boolean = false,
   applyHorizontalPadding: Boolean = true,
   timerTextColor: Color = MaterialTheme.colorScheme.onSurface,
+  startTimeTextColor: Color = timerTextColor,
+  endTimeTextColor: Color = timerTextColor,
   modifier: Modifier = Modifier,
 ) {
   val clickEvent = LocalPlayerButtonsClickEvent.current
@@ -303,7 +305,7 @@ fun SeekbarWithTimers(
     VideoTimer(
       value = if (isUserInteracting) userPosition else position,
       isInverted = timersInverted.first,
-      textColor = timerTextColor,
+      textColor = startTimeTextColor,
       onClick = {
         clickEvent()
         positionTimerOnClick()
@@ -336,7 +338,7 @@ fun SeekbarWithTimers(
     VideoTimer(
       value = if (timersInverted.second) position - duration else duration,
       isInverted = timersInverted.second,
-      textColor = timerTextColor,
+      textColor = endTimeTextColor,
       onClick = {
         clickEvent()
         durationTimerOnCLick()

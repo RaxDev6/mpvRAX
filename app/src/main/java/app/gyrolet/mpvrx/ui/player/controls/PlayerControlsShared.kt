@@ -960,8 +960,8 @@ fun RenderPlayerButton(
     }
 
     PlayerButton.BACKGROUND_PLAYBACK -> {
-      val audioPreferences = koinInject<AudioPreferences>()
-      val backgroundPlaybackEnabled by audioPreferences.backgroundPlayback.collectAsState()
+      val playerPreferences = koinInject<PlayerPreferences>()
+      val backgroundPlaybackEnabled by playerPreferences.videoBackgroundPlayback.collectAsState()
       ControlsButton(
         icon = Icons.RoundedFilled.Headset,
         onClick = { activity.toggleBackgroundPlayback() },

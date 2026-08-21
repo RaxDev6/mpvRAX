@@ -549,15 +549,24 @@ object PlaybackSession : MPVLib.EventObserver {
 
 
 
-      // Keep the native core paused while tracks/decoder/output are being replaced. When a valid
-      // render Surface is attached, explicitly make vid=auto file-local to this new load. This
-      // prevents a preceding vid=no from producing "No video or audio streams selected" on
-      // video-only files while preserving video suppression for true background/no-Surface loads.
-      val loadOptions = if (selectVideoForNewFile) "pause=yes,vid=auto" else "pause=yes"
+      // Ensure video track selection is auto by default for video files so mpv initializes the
+      // video decoder and decodes the first frame immediately during file loading, eliminating
+      // any first-open black screen or secondary track re-selection delay.
+      val isAudioOnly = isAudioOnlyMedia(resolvedItem)
+      val loadOptions = if (isAudioOnly) "pause=yes" else "pause=yes,vid=auto"
       MPVLib.command("loadfile", playableUri, "replace", "-1", loadOptions)
       propBoolean.emit("pause", false)
       generation
     }
+
+  private fun isAudioOnlyMedia(item: PlaybackItem): Boolean {
+    val mimeType = item.mimeType.orEmpty()
+    if (mimeType.startsWith("audio/", ignoreCase = true)) return true
+    if (mimeType.startsWith("video/", ignoreCase = true)) return false
+    val path = item.originalUri.ifBlank { item.playableUri }
+    val ext = path.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase()
+    return ext in setOf("mp3", "flac", "wav", "aac", "m4a", "ogg", "opus", "wma", "alac", "aiff", "dsd", "dff", "dsf")
+  }
 
   fun isCurrentGeneration(generation: Long): Boolean = generation > 0L && _state.value.generation == generation
 

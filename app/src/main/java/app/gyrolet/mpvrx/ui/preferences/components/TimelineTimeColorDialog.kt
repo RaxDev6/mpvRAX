@@ -1,0 +1,363 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+package app.gyrolet.mpvrx.ui.preferences.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.blue
+import androidx.core.graphics.green
+import androidx.core.graphics.red
+import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.preferences.PlayerPreferences
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.presentation.components.TintedSliderItem
+import app.gyrolet.mpvrx.ui.icons.Icon
+import app.gyrolet.mpvrx.ui.icons.Icons
+
+private enum class TimelineTarget {
+  START_TIME,
+  END_TIME,
+}
+
+private val PRESET_COLORS =
+  listOf(
+    0xFFFFFFFF.toInt(), // Pure White (Default)
+    0xFFE0E0E0.toInt(), // Light Silver
+    0xFFFFEB3B.toInt(), // Vivid Yellow
+    0xFFFFD54F.toInt(), // Warm Gold
+    0xFFFF9800.toInt(), // Vibrant Amber
+    0xFFFF5722.toInt(), // Deep Orange
+    0xFFF44336.toInt(), // Coral Red
+    0xFFE91E63.toInt(), // Electric Pink
+    0xFFAB47BC.toInt(), // Radiant Purple
+    0xFF42A5F5.toInt(), // Sky Blue
+    0xFF00E5FF.toInt(), // Neon Cyan
+    0xFF00BFA5.toInt(), // Mint Teal
+    0xFF66BB6A.toInt(), // Emerald Green
+    0xFFCCFF00.toInt(), // Electric Lime
+  )
+
+private fun argbColor(red: Int, green: Int, blue: Int): Int =
+  (0xFF shl 24) or ((red and 0xFF) shl 16) or ((green and 0xFF) shl 8) or (blue and 0xFF)
+
+private fun toHexRgbString(colorInt: Int): String {
+  val r = (colorInt shr 16 and 0xFF).toString(16).padStart(2, '0')
+  val g = (colorInt shr 8 and 0xFF).toString(16).padStart(2, '0')
+  val b = (colorInt and 0xFF).toString(16).padStart(2, '0')
+  return "#$r$g$b".uppercase()
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun TimelineTimeColorDialog(
+  playerPreferences: PlayerPreferences,
+  onDismiss: () -> Unit,
+) {
+  val startColorInt by playerPreferences.timelineStartTimeColor.collectAsState()
+  val endColorInt by playerPreferences.timelineEndTimeColor.collectAsState()
+
+  var selectedTarget by remember { mutableStateOf(TimelineTarget.START_TIME) }
+
+  val activeColor = if (selectedTarget == TimelineTarget.START_TIME) startColorInt else endColorInt
+  val activeRed = activeColor.red
+  val activeGreen = activeColor.green
+  val activeBlue = activeColor.blue
+
+  fun updateActiveColor(newColorInt: Int) {
+    if (selectedTarget == TimelineTarget.START_TIME) {
+      playerPreferences.timelineStartTimeColor.set(newColorInt)
+    } else {
+      playerPreferences.timelineEndTimeColor.set(newColorInt)
+    }
+  }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Icon(
+          Icons.RoundedFilled.Palette,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+          text = stringResource(R.string.pref_timeline_time_text_color_title),
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+        )
+      }
+    },
+    text = {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+      ) {
+        Text(
+          text = stringResource(R.string.pref_timeline_time_text_color_summary),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        // ── Live Timeline Preview ───────────────────────────────────────────
+        Card(
+          colors =
+            CardDefaults.cardColors(
+              containerColor = Color(0xFF16161A),
+            ),
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "01:23",
+                color = Color(startColorInt),
+                style =
+                  MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                  ),
+              )
+
+              Box(
+                modifier =
+                  Modifier
+                    .weight(1f)
+                    .padding(horizontal = 10.dp)
+                    .height(4.dp)
+                    .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(2.dp)),
+              ) {
+                Box(
+                  modifier =
+                    Modifier
+                      .fillMaxWidth(0.35f)
+                      .height(4.dp)
+                      .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+                )
+              }
+
+              Text(
+                text = "-04:56",
+                color = Color(endColorInt),
+                style =
+                  MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                  ),
+              )
+            }
+          }
+        }
+
+        // ── Target Switcher (Start Time vs End Time) ────────────────────────
+        SingleChoiceSegmentedButtonRow(
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          SegmentedButton(
+            selected = selectedTarget == TimelineTarget.START_TIME,
+            onClick = { selectedTarget = TimelineTarget.START_TIME },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            icon = {
+              Box(
+                modifier =
+                  Modifier
+                    .size(12.dp)
+                    .background(Color(startColorInt), CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+              )
+            },
+          ) {
+            Text(stringResource(R.string.pref_timeline_start_time_color_label), fontSize = 13.sp)
+          }
+
+          SegmentedButton(
+            selected = selectedTarget == TimelineTarget.END_TIME,
+            onClick = { selectedTarget = TimelineTarget.END_TIME },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+            icon = {
+              Box(
+                modifier =
+                  Modifier
+                    .size(12.dp)
+                    .background(Color(endColorInt), CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+              )
+            },
+          ) {
+            Text(stringResource(R.string.pref_timeline_end_time_color_label), fontSize = 13.sp)
+          }
+        }
+
+        // ── Quick Palette Presets ───────────────────────────────────────────
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = stringResource(R.string.pref_timeline_time_color_presets),
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = toHexRgbString(activeColor),
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            PRESET_COLORS.forEach { colorInt ->
+              val isSelected = (activeColor and 0x00FFFFFF) == (colorInt and 0x00FFFFFF)
+              Box(
+                modifier =
+                  Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(colorInt))
+                    .border(
+                      width = if (isSelected) 3.dp else 1.dp,
+                      color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.25f),
+                      shape = CircleShape,
+                    ).clickable { updateActiveColor(colorInt) },
+                contentAlignment = Alignment.Center,
+              ) {
+                if (isSelected) {
+                  Box(
+                    modifier =
+                      Modifier
+                        .size(8.dp)
+                        .background(if (colorInt == 0xFFFFFFFF.toInt()) Color.Black else Color.White, CircleShape),
+                  )
+                }
+              }
+            }
+          }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+        // ── RGB Sliders ─────────────────────────────────────────────────────
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(
+            text = stringResource(R.string.pref_timeline_time_color_custom),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+          )
+
+          TintedSliderItem(
+            label = stringResource(R.string.player_sheets_sub_color_red),
+            value = activeRed,
+            valueText = activeRed.toString(),
+            onChange = { newRed -> updateActiveColor(argbColor(newRed, activeGreen, activeBlue)) },
+            max = 255,
+            tint = Color.Red,
+          )
+
+          TintedSliderItem(
+            label = stringResource(R.string.player_sheets_sub_color_green),
+            value = activeGreen,
+            valueText = activeGreen.toString(),
+            onChange = { newGreen -> updateActiveColor(argbColor(activeRed, newGreen, activeBlue)) },
+            max = 255,
+            tint = Color.Green,
+          )
+
+          TintedSliderItem(
+            label = stringResource(R.string.player_sheets_sub_color_blue),
+            value = activeBlue,
+            valueText = activeBlue.toString(),
+            onChange = { newBlue -> updateActiveColor(argbColor(activeRed, activeGreen, newBlue)) },
+            max = 255,
+            tint = Color.Blue,
+          )
+        }
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = onDismiss) {
+        Text(stringResource(R.string.generic_ok))
+      }
+    },
+    dismissButton = {
+      TextButton(
+        onClick = {
+          playerPreferences.timelineStartTimeColor.set(0xFFFFFFFF.toInt())
+          playerPreferences.timelineEndTimeColor.set(0xFFFFFFFF.toInt())
+        },
+      ) {
+        Text(stringResource(R.string.generic_reset))
+      }
+    },
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    tonalElevation = 6.dp,
+    shape = MaterialTheme.shapes.extraLarge,
+  )
+}

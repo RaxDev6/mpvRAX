@@ -54,6 +54,8 @@ class PlayerPreferences(
   val useThumbFastSeekPreview = preferenceStore.getBoolean("use_thumbfast_seek_preview", true)
   val showBufferedRange = preferenceStore.getBoolean("show_buffered_range", true)
   val showChapterIndicators = preferenceStore.getBoolean("show_chapter_indicators", true)
+  val timelineStartTimeColor = preferenceStore.getInt("timeline_start_time_color", 0xFFFFFFFF.toInt())
+  val timelineEndTimeColor = preferenceStore.getInt("timeline_end_time_color", 0xFFFFFFFF.toInt())
 
   val brightnessGesture = preferenceStore.getBoolean("gestures_brightness", true)
   val volumeGesture = preferenceStore.getBoolean("volume_brightness", true)
@@ -125,9 +127,19 @@ class PlayerPreferences(
   val autoplayNextAudio = preferenceStore.getBoolean("autoplay_next_audio", true)
 
   val autoPiPOnNavigation = preferenceStore.getBoolean("auto_pip_on_navigation", false)
-  private val videoBackgroundPlayback = preferenceStore.getBoolean("automatic_background_playback", false)
+  val videoBackgroundPlayback = preferenceStore.getBoolean("auto_background_video_playback", false)
   private val storedEnableVideoMiniPlayer = preferenceStore.getBoolean("enable_video_mini_player", false)
   val enableVideoMiniPlayer = DependentBooleanPreference(storedEnableVideoMiniPlayer, videoBackgroundPlayback)
+
+  init {
+    val legacyVideoBackground = preferenceStore.getBoolean("automatic_background_playback", false)
+    if (legacyVideoBackground.isSet()) {
+      if (!videoBackgroundPlayback.isSet()) {
+        videoBackgroundPlayback.set(legacyVideoBackground.get())
+      }
+      legacyVideoBackground.delete()
+    }
+  }
 
   val keepScreenOnWhenPaused = preferenceStore.getBoolean("keep_screen_on_when_paused", false)
   val autoplayAfterScreenUnlock = preferenceStore.getBoolean("autoplay_after_screen_unlock", false)

@@ -79,14 +79,14 @@ class App :
         app.gyrolet.mpvrx.di.domainModule,
       )
     }
-    if (!BuildConfig.MPV_SUPPORTS_VULKAN) {
-      getKoin().get<DecoderPreferences>().useVulkan.set(false)
-    }
     registerActivityLifecycleCallbacks(this)
     Thread.setDefaultUncaughtExceptionHandler(GlobalExceptionHandler(applicationContext, CrashActivity::class.java))
     startIdleMpvCoreReaper()
 
     applicationScope.launch {
+      if (!BuildConfig.MPV_SUPPORTS_VULKAN) {
+        runCatching { getKoin().get<DecoderPreferences>().useVulkan.set(false) }
+      }
       runCatching {
         val preferences: PlayerPreferences = getKoin().get()
         val enableMediaInfo = preferences.enableMediaInfoIntent.get()
