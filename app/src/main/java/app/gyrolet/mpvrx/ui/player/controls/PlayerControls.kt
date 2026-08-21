@@ -1520,6 +1520,7 @@ fun PlayerControls(
           ) {
             val position by PlaybackSession.propInt["time-pos"].collectAsStateWithLifecycle()
             val precisePosition by viewModel.precisePosition.collectAsStateWithLifecycle()
+            val isSeekable by viewModel.isSeekable.collectAsStateWithLifecycle()
             val invertDuration by playerPreferences.invertDuration.collectAsState()
             val timelineStartTimeColorInt by playerPreferences.timelineStartTimeColor.collectAsState()
             val timelineEndTimeColorInt by playerPreferences.timelineEndTimeColor.collectAsState()
@@ -1544,6 +1545,7 @@ fun PlayerControls(
               committedPosition = precisePosition,
               duration = if (preciseDuration > 0) preciseDuration else duration?.toFloat() ?: 0f,
               onValueChange = {
+                if (!isSeekable) return@SeekbarWithTimers
                 isSeeking = true
                 resetControlsTimestamp = System.currentTimeMillis()
                 if (seekingStyle == SeekingStyle.Popup) {
@@ -1558,7 +1560,9 @@ fun PlayerControls(
                 if (seekingStyle == SeekingStyle.Popup) {
                   viewModel.hideSeekThumbnailPreview()
                 }
-                viewModel.seekTo(targetPosition.toInt(), fast = false)
+                if (isSeekable) {
+                  viewModel.seekTo(targetPosition, fast = false)
+                }
                 viewModel.showControls()
               },
               timersInverted = Pair(false, invertDuration),
@@ -1575,6 +1579,7 @@ fun PlayerControls(
               loopStart = abLoopA?.toFloat(),
               loopEnd = abLoopB?.toFloat(),
               bufferDuration = stableDemuxerCacheTime.takeIf { showBufferedRange && it > 0f },
+              isSeekable = isSeekable,
               isPortrait = isPortrait,
               startTimeTextColor = Color(timelineStartTimeColorInt),
               endTimeTextColor = Color(timelineEndTimeColorInt),

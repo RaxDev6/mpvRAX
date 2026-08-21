@@ -9,11 +9,16 @@
 
 package app.gyrolet.mpvrx.preferences
 
-enum class SeekbarStyle {
-  Timeline,
-  Normal,
-  Standard,
-  Wavy,
-  Thick,
-  Slim,
+import androidx.annotation.StringRes
+import app.gyrolet.mpvrx.R
+
+enum class SeekbarStyle(
+  @StringRes val titleRes: Int,
+) {
+  Timeline(R.string.seekbar_style_timeline),
+  Normal(R.string.seekbar_style_normal),
+  Wavy(R.string.seekbar_style_wavy),
+  Standard(R.string.seekbar_style_normal),
+  Thick(R.string.seekbar_style_normal),
+  Slim(R.string.seekbar_style_normal),
 }

@@ -2706,7 +2706,7 @@ class PlayerActivity :
     if (extras == null) return
 
     extras.getInt("position", POSITION_NOT_SET).takeIf { it != POSITION_NOT_SET }?.let {
-      PlaybackSession.setPropertyInt("time-pos", it / MILLISECONDS_TO_SECONDS)
+      viewModel.seekTo(it / MILLISECONDS_TO_SECONDS)
     }
 
     addSubtitlesFromExtras(extras)
@@ -3515,6 +3515,7 @@ class PlayerActivity :
           isReady = true
         }
         viewModel.onVideoLoadCompleted()
+        viewModel.onSeekSettled()
       }
     }
   }
@@ -4189,7 +4190,7 @@ class PlayerActivity :
       !viewModel.isAudioOnly.value &&
       !isCurrentMediaKnownAudio()
     ) {
-      PlaybackSession.setPropertyInt("time-pos", state.lastPosition)
+      viewModel.seekTo(state.lastPosition)
     }
   }
 

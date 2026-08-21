@@ -162,6 +162,7 @@ fun GestureHandler(
   val playbackSpeed by PlaybackSession.propFloat["speed"].collectAsState()
   val controlsShown by viewModel.controlsShown.collectAsState()
   val areControlsLocked by viewModel.areControlsLocked.collectAsState()
+  val isSeekable by viewModel.isSeekable.collectAsState()
   val seekState by viewModel.seekState.collectAsState()
   val seekAmount = seekState.amount
   val useSingleTapForCenter by gesturePreferences.useSingleTapForCenter.collectAsState()
@@ -1092,6 +1093,7 @@ fun GestureHandler(
 
                     if (gestureType == null &&
                       horizontalSwipeToSeek &&
+                      isSeekable &&
                       !isSubtitleTouch &&
                       abs(deltaX) > 30f &&
                       abs(deltaX) > abs(deltaY) * 2f &&
@@ -1157,7 +1159,7 @@ fun GestureHandler(
               if (seekingStyle == SeekingStyle.Popup) {
                 viewModel.hideSeekThumbnailPreview()
               }
-              pendingSeekPosition?.let { viewModel.seekTo(it.toInt(), fast = false) }
+              pendingSeekPosition?.let { viewModel.seekTo(it, fast = false) }
               if (gestureType == "subtitle_dialog_seek") {
                 coroutineScope.launch {
                   delay(300)

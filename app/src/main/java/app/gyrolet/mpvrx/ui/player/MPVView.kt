@@ -255,12 +255,14 @@ class MPVView(
     PlaybackSession.setOptionString("cache-pause-initial", "yes")
     PlaybackSession.setOptionString("cache-pause-wait", "2")
     PlaybackSession.setOptionString("demuxer-max-bytes", "64MiB")
+    PlaybackSession.setOptionString("demuxer-seekable-cache", "yes")
     // Recover boundedly from transient HTTP/TLS disconnects, including non-seekable live inputs.
     // Do not use reconnect_at_eof globally: a legitimate VOD EOF must still finish normally.
+    // fflags=+genpts+discardcorrupt ensures proper PTS generation for MPEG-TS, VFR, and damaged index containers.
     PlaybackSession.setOptionString(
       "demuxer-lavf-o",
       "http_persistent=0,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
-        "reconnect_delay_max=5,reconnect_max_retries=5,reconnect_delay_total_max=20",
+        "reconnect_delay_max=5,reconnect_max_retries=5,reconnect_delay_total_max=20,fflags=+genpts+discardcorrupt",
     )
     // Drop only video-output-bound late frames when rendering cannot keep up.
     // This prevents long-term jitter buildup without aggressively sacrificing smoothness.
@@ -408,6 +410,11 @@ class MPVView(
       "video-params/h" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
       "container-fps" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
       "eof-reached" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+      "seekable" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+      "partially-seekable" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+      "seeking" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
+      "time-start" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
+      "playback-time" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
       "user-data/mpvrx/show_text" to MPVLib.MpvFormat.MPV_FORMAT_STRING,
       "user-data/mpvrx/toggle_ui" to MPVLib.MpvFormat.MPV_FORMAT_STRING,
       "user-data/mpvrx/show_panel" to MPVLib.MpvFormat.MPV_FORMAT_STRING,

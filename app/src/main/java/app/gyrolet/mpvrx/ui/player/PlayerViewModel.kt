@@ -1060,6 +1060,9 @@ class PlayerViewModel : ViewModel(),
   private val _isSeekPending = MutableStateFlow(false)
   val isSeekPending: StateFlow<Boolean> = _isSeekPending.asStateFlow()
 
+  private val _isSeekable = MutableStateFlow(true)
+  val isSeekable: StateFlow<Boolean> = _isSeekable.asStateFlow()
+
   data class SeekThumbnailPreview(
     val visible: Boolean = false,
     val positionSeconds: Float = 0f,
@@ -1366,19 +1369,14 @@ class PlayerViewModel : ViewModel(),
       }
     }
     syncplayManager.onRemoteSeek = { pos ->
-      viewModelScope.launch(Dispatchers.IO) {
-        val currentPos = PlaybackSession.getPropertyDouble("time-pos") ?: 0.0
-        if (kotlin.math.abs(currentPos - pos) > 0.75) {
-          PlaybackSession.command("seek", pos.toString(), "absolute+exact")
-        }
-      }
+      seekTo(pos)
     }
 
     // Single adaptive polling loop for playback position.
     //  1. An event-driven collect on PlaybackSession.propInt["time-pos"]
-    //  2. This polling loop via PlaybackSession.getPropertyDouble("time-pos")
+    //  2. This polling loop via PlaybackSession.getPropertyDouble("time-pos") / "playback-time"
     // Having both caused redundant StateFlow emissions and double recompositions of the
-    // seek bar on every MPV property event.  The polling loop alone is sufficient:
+    // seek bar on every MPV property event. The polling loop alone is sufficient:
     //  - It provides Double precision (vs integer from the observer)
     //  - It drives maybeAutoSkipIntro() which needs sub-second accuracy
     //  - The adaptive interval keeps CPU cost proportional to actual UI demand
@@ -1396,14 +1394,35 @@ class PlayerViewModel : ViewModel(),
           continue
         }
         runCatching {
-          val time = PlaybackSession.getPropertyDouble("time-pos")
-          if (time != null) {
-            val posFloat = time.toFloat()
-            if (_precisePosition.value != posFloat) {
-              _precisePosition.value = posFloat
-              updateLyricsActiveLine()
+          val timeStart = PlaybackSession.getPropertyDouble("time-start") ?: 0.0
+          val timePos = PlaybackSession.getPropertyDouble("time-pos")
+          val playbackTime = PlaybackSession.getPropertyDouble("playback-time")
+          val rawTime = playbackTime ?: (if (timePos != null) (timePos - timeStart).coerceAtLeast(0.0) else null)
+
+          if (rawTime != null) {
+            val posFloat = rawTime.toFloat()
+            val isSeeking = _isSeekPending.value
+            val target = activeSeekTarget
+            val seekElapsed = SystemClock.uptimeMillis() - activeSeekTimestampMs
+            val mpvSeeking = PlaybackSession.getPropertyBoolean("seeking") ?: false
+
+            if (isSeeking && target != null) {
+              val isNearTarget = kotlin.math.abs(rawTime - target) <= 0.6
+              val isTimeout = seekElapsed > 1000L
+              if (!mpvSeeking && (isNearTarget || isTimeout || seekElapsed > 350L)) {
+                _isSeekPending.value = false
+                activeSeekTarget = null
+                _precisePosition.value = posFloat
+                updateLyricsActiveLine()
+                maybeAutoSkipIntro(rawTime)
+              }
+            } else {
+              if (_precisePosition.value != posFloat) {
+                _precisePosition.value = posFloat
+                updateLyricsActiveLine()
+              }
+              maybeAutoSkipIntro(rawTime)
             }
-            maybeAutoSkipIntro(time)
           }
         }.onFailure { error ->
           if (isActive) {
@@ -1535,7 +1554,7 @@ class PlayerViewModel : ViewModel(),
         val videoDuration = duration ?: 0
         val isLoopActive = abLoop.a != null || abLoop.b != null
         val shouldUsePreciseSeeking = playerPreferences.usePreciseSeeking.get() || videoDuration < 120 || isLoopActive
-        PlaybackSession.setPropertyString("hr-seek", if (shouldUsePreciseSeeking) "yes" else "no")
+        PlaybackSession.setPropertyString("hr-seek", if (shouldUsePreciseSeeking) "yes" else "default")
         PlaybackSession.setPropertyString("hr-seek-framedrop", "yes")
       }
     }
@@ -1590,12 +1609,19 @@ class PlayerViewModel : ViewModel(),
     androidSystemInfoBridgeJob?.cancel()
     androidSystemInfoBridgeJob = null
     customButtonsSetupJob?.cancel()
+    seekExecutionJob?.cancel()
+    seekExecutionJob = null
+    seekCoalesceJob?.cancel()
+    seekCoalesceJob = null
     _paused.value = null
     _pos.value = null
     _duration.value = null
     _volumeBoostCap.value = null
     _precisePosition.value = 0f
     _preciseDuration.value = 0f
+    _isSeekPending.value = false
+    _isSeekable.value = true
+    activeSeekTarget = null
   }
 
   private fun startMpvStateCollectors() {
@@ -1603,9 +1629,28 @@ class PlayerViewModel : ViewModel(),
     mpvStateCollectorsJob =
       viewModelScope.launch(playbackStateDispatcher) {
         launch { PlaybackSession.propBoolean["pause"].collect { _paused.value = it } }
-        launch { PlaybackSession.propInt["time-pos"].collect { _pos.value = it } }
+        launch {
+          combine(
+            PlaybackSession.propInt["time-pos"],
+            PlaybackSession.propDouble["time-start"],
+          ) { timePos, timeStart ->
+            val start = timeStart?.toInt() ?: 0
+            if (timePos != null) (timePos - start).coerceAtLeast(0) else null
+          }.collect { _pos.value = it }
+        }
         launch { PlaybackSession.propInt["duration"].collect { _duration.value = it } }
         launch { PlaybackSession.propInt["volume-max"].collect { _volumeBoostCap.value = it } }
+        launch {
+          combine(
+            PlaybackSession.propBoolean["seekable"],
+            PlaybackSession.propBoolean["partially-seekable"],
+            PlaybackSession.propDouble["duration"],
+          ) { seekable, partiallySeekable, duration ->
+            val hasDuration = (duration ?: 0.0) > 0.0
+            val isExplicitlyNonSeekable = seekable == false && partiallySeekable == false
+            if (isExplicitlyNonSeekable) false else (seekable == true || partiallySeekable == true || hasDuration)
+          }.collect { _isSeekable.value = it }
+        }
       }
   }
 
@@ -1687,8 +1732,25 @@ class PlayerViewModel : ViewModel(),
         current
       }
     }
+    _isSeekPending.value = false
+    activeSeekTarget = null
     syncplayManager.updateFileInfo(currentSyncplayFileInfo())
     applyEqualizerMpvFilters()
+  }
+
+  fun onSeekSettled() {
+    _isSeekPending.value = false
+    activeSeekTarget = null
+    viewModelScope.launch(playbackStateDispatcher) {
+      val timeStart = PlaybackSession.getPropertyDouble("time-start") ?: 0.0
+      val timePos = PlaybackSession.getPropertyDouble("time-pos")
+      val playbackTime = PlaybackSession.getPropertyDouble("playback-time")
+      val rawTime = playbackTime ?: (if (timePos != null) (timePos - timeStart).coerceAtLeast(0.0) else null)
+      if (rawTime != null) {
+        _precisePosition.value = rawTime.toFloat()
+        updateLyricsActiveLine()
+      }
+    }
   }
 
   fun updateTorrentState(state: TorrentStreamingState) {
@@ -2098,9 +2160,12 @@ class PlayerViewModel : ViewModel(),
     appContext.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
   }
 
-  // Seek coalescing for smooth performance
+  // Seek coalescing and active seek tracking
   private var pendingSeekOffset: Int = 0
   private var seekCoalesceJob: Job? = null
+  private var seekExecutionJob: Job? = null
+  private var activeSeekTarget: Double? = null
+  private var activeSeekTimestampMs: Long = 0L
   private val previewSeekLock = Any()
   private var pendingPreviewSeekPosition: Int? = null
   private var previewSeekJob: Job? = null
@@ -2785,12 +2850,7 @@ class PlayerViewModel : ViewModel(),
     if ((activeSegment.type == SkipSegmentType.OUTRO || activeSegment.type == SkipSegmentType.CREDITS) && hasNext()) {
       playNext()
     } else {
-      PlaybackSession.setPropertyDouble("time-pos", activeSegment.endSeconds)
-      syncplayManager.updatePlayerState(
-        activeSegment.endSeconds,
-        PlaybackSession.getPropertyBoolean("pause") ?: false,
-        doSeek = true,
-      )
+      seekTo(activeSegment.endSeconds)
       showToast("${activeSegment.label} (auto)")
     }
   }
@@ -2801,12 +2861,7 @@ class PlayerViewModel : ViewModel(),
     if ((segment.type == SkipSegmentType.OUTRO || segment.type == SkipSegmentType.CREDITS || segment.type == SkipSegmentType.NEXT_EPISODE) && hasNext()) {
       playNext()
     } else {
-      PlaybackSession.setPropertyDouble("time-pos", segment.endSeconds)
-      syncplayManager.updatePlayerState(
-        segment.endSeconds,
-        PlaybackSession.getPropertyBoolean("pause") ?: false,
-        doSeek = true,
-      )
+      seekTo(segment.endSeconds)
       showToast("${segment.label}")
     }
   }
@@ -4034,47 +4089,77 @@ class PlayerViewModel : ViewModel(),
   }
 
   fun seekTo(
-    position: Int,
+    position: Double,
     fast: Boolean = false,
   ) {
     cancelPreviewSeek()
-    _precisePosition.value = position.toFloat()
+    val targetPos = position.coerceAtLeast(0.0)
+    _precisePosition.value = targetPos.toFloat()
     _isSeekPending.value = true
-    viewModelScope.launch(Dispatchers.IO) {
-      try {
-        val maxDuration =
-          (PlaybackSession.getPropertyInt("duration") ?: duration ?: _preciseDuration.value.toInt())
-            .coerceAtLeast(0)
-        var clampedPosition =
-          if (maxDuration > 0) position.coerceIn(0, maxDuration) else position.coerceAtLeast(0)
 
-        // Clamp within AB loop if active
-        val loopA = _abLoopState.value.a
-        val loopB = _abLoopState.value.b
-        if (loopA != null && loopB != null) {
-          val min = minOf(loopA.toInt(), loopB.toInt())
-          val max = maxOf(loopA.toInt(), loopB.toInt())
-          clampedPosition = clampedPosition.coerceIn(min, max)
+    seekExecutionJob?.cancel()
+    seekCoalesceJob?.cancel()
+    pendingSeekOffset = 0
+
+    seekExecutionJob =
+      viewModelScope.launch(Dispatchers.IO) {
+        try {
+          val maxDuration =
+            (PlaybackSession.getPropertyDouble("duration") ?: duration?.toDouble() ?: _preciseDuration.value.toDouble())
+              .coerceAtLeast(0.0)
+          var clampedPosition =
+            if (maxDuration > 0.0) targetPos.coerceIn(0.0, maxDuration) else targetPos.coerceAtLeast(0.0)
+
+          // Clamp within AB loop if active
+          val loopA = _abLoopState.value.a
+          val loopB = _abLoopState.value.b
+          if (loopA != null && loopB != null) {
+            val min = minOf(loopA, loopB)
+            val max = maxOf(loopA, loopB)
+            clampedPosition = clampedPosition.coerceIn(min, max)
+          }
+
+          val timeStart = PlaybackSession.getPropertyDouble("time-start") ?: 0.0
+          val effectiveSeekTarget = clampedPosition + timeStart
+
+          val seekMode =
+            if (fast) {
+              "absolute+keyframes"
+            } else if (playerPreferences.usePreciseSeeking.get()) {
+              "absolute+exact"
+            } else {
+              "absolute"
+            }
+
+          activeSeekTarget = clampedPosition
+          activeSeekTimestampMs = SystemClock.uptimeMillis()
+
+          PlaybackSession.command("seek", effectiveSeekTarget.toString(), seekMode)
+          syncplayManager.updatePlayerState(
+            clampedPosition,
+            PlaybackSession.getPropertyBoolean("pause") ?: false,
+            doSeek = true,
+          )
+        } catch (e: Exception) {
+          Log.e(TAG, "Seek operation failed", e)
+          _isSeekPending.value = false
+          activeSeekTarget = null
         }
-
-        // Cancel pending relative seek before absolute seek
-        seekCoalesceJob?.cancel()
-        pendingSeekOffset = 0
-
-        // Exact seeking is intentionally opt-in. Forcing it on every short clip is expensive and can
-        // leave sparse-keyframe MP4/MKV files on a black frame. Drag previews always use keyframes.
-        val seekMode =
-          if (!fast && playerPreferences.usePreciseSeeking.get()) "absolute+exact" else "absolute+keyframes"
-        PlaybackSession.command("seek", clampedPosition.toString(), seekMode)
-        syncplayManager.updatePlayerState(
-          clampedPosition.toDouble(),
-          PlaybackSession.getPropertyBoolean("pause") ?: false,
-          doSeek = true,
-        )
-      } finally {
-        _isSeekPending.value = false
       }
-    }
+  }
+
+  fun seekTo(
+    position: Float,
+    fast: Boolean = false,
+  ) {
+    seekTo(position.toDouble(), fast)
+  }
+
+  fun seekTo(
+    position: Int,
+    fast: Boolean = false,
+  ) {
+    seekTo(position.toDouble(), fast)
   }
 
   private fun coalesceSeek(offset: Int) {
@@ -4087,23 +4172,38 @@ class PlayerViewModel : ViewModel(),
         pendingSeekOffset = 0
 
         if (toApply != 0) {
-          val duration = PlaybackSession.getPropertyInt("duration") ?: 0
-          val currentPos = PlaybackSession.getPropertyInt("time-pos") ?: 0
+          val duration =
+            (PlaybackSession.getPropertyDouble("duration") ?: duration?.toDouble() ?: _preciseDuration.value.toDouble())
+              .coerceAtLeast(0.0)
+          val timeStart = PlaybackSession.getPropertyDouble("time-start") ?: 0.0
+          val currentRawPos =
+            PlaybackSession.getPropertyDouble("playback-time")
+              ?: ((PlaybackSession.getPropertyDouble("time-pos") ?: _precisePosition.value.toDouble()) - timeStart).coerceAtLeast(0.0)
 
-          if (duration > 0 && currentPos + toApply >= duration) {
+          val targetPos = (currentRawPos + toApply).coerceAtLeast(0.0)
+          if (duration > 0.0 && targetPos >= duration) {
             // If seeking past the end, force seek to 100% absolute to ensure EOF is triggered
+            _precisePosition.value = duration.toFloat()
+            _isSeekPending.value = true
+            activeSeekTarget = duration
+            activeSeekTimestampMs = SystemClock.uptimeMillis()
             PlaybackSession.command("seek", "100", "absolute-percent+exact")
             syncplayManager.updatePlayerState(
-              duration.toDouble(),
+              duration,
               PlaybackSession.getPropertyBoolean("pause") ?: false,
               doSeek = true,
             )
           } else {
-            val shouldUsePreciseSeeking = playerPreferences.usePreciseSeeking.get()
-            val seekMode = if (shouldUsePreciseSeeking) "relative+exact" else "relative+keyframes"
+            val clampedTarget = if (duration > 0.0) targetPos.coerceIn(0.0, duration) else targetPos
+            _precisePosition.value = clampedTarget.toFloat()
+            _isSeekPending.value = true
+            activeSeekTarget = clampedTarget
+            activeSeekTimestampMs = SystemClock.uptimeMillis()
+
+            val seekMode = if (playerPreferences.usePreciseSeeking.get()) "relative+exact" else "relative"
             PlaybackSession.command("seek", toApply.toString(), seekMode)
             syncplayManager.updatePlayerState(
-              (currentPos + toApply).toDouble(),
+              clampedTarget,
               PlaybackSession.getPropertyBoolean("pause") ?: false,
               doSeek = true,
             )

@@ -362,6 +362,7 @@ object AudioPreferencesScreen : Screen {
               AudioSeekbarStyle.entries.forEachIndexed { index, style ->
                 val mappedStyle = when (style) {
                   AudioSeekbarStyle.Timeline -> SeekbarStyle.Timeline
+                  AudioSeekbarStyle.Normal -> SeekbarStyle.Normal
                   AudioSeekbarStyle.Wavy -> SeekbarStyle.Wavy
                 }
                 ListItem(

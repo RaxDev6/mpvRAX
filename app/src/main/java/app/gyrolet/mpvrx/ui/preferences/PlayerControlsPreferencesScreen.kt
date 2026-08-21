@@ -224,16 +224,19 @@ object PlayerControlsPreferencesScreen : Screen {
             val seekbarStyle by appearancePrefs.seekbarStyle.collectAsState()
             val useWavySeekbar by playerPrefs.useWavySeekbar.collectAsState()
 
+            val displayedStyles = remember {
+              listOf(SeekbarStyle.Timeline, SeekbarStyle.Normal, SeekbarStyle.Wavy)
+            }
             PreferenceCard {
-              SeekbarStyle.entries.forEachIndexed { index, style ->
+              displayedStyles.forEachIndexed { index, style ->
                 ListItem(
                   headlineContent = {
-                    Text(text = style.name)
+                    Text(text = stringResource(style.titleRes))
                   },
                   supportingContent = {
                     SeekbarStyleLivePreview(
                       style = style,
-                      useWavySeekbar = useWavySeekbar,
+                      useWavySeekbar = true,
                       modifier =
                         Modifier
                           .fillMaxWidth()
@@ -254,7 +257,7 @@ object PlayerControlsPreferencesScreen : Screen {
                     Modifier
                       .clickable { appearancePrefs.seekbarStyle.set(style) },
                 )
-                if (index < SeekbarStyle.entries.size - 1) {
+                if (index < displayedStyles.size - 1) {
                   PreferenceDivider()
                 }
               }

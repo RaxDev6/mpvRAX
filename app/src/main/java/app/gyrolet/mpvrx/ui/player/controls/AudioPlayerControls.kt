@@ -57,8 +57,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalDensity
 import app.gyrolet.mpvrx.preferences.AudioSeekbarStyle
+import kotlinx.coroutines.isActive
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -317,16 +320,38 @@ private fun AudioProgressBar(
     }
   }
 
+  val animatedInteraction by animateFloatAsState(
+    targetValue = if (isDragging) 1f else 0f,
+    animationSpec = spring(
+      dampingRatio = Spring.DampingRatioNoBouncy,
+      stiffness = Spring.StiffnessMediumLow
+    ),
+    label = "audio_thumb_interaction",
+  )
+
+  val isWavyStyle = seekbarStyle == AudioSeekbarStyle.Timeline || seekbarStyle == AudioSeekbarStyle.Wavy
+  val waveLengthDp = if (seekbarStyle == AudioSeekbarStyle.Timeline) 42f else 46f
+  val waveAmplitudeDp = if (seekbarStyle == AudioSeekbarStyle.Timeline) 4.2f else 7.5f
+  val strokeWidthDp = if (seekbarStyle == AudioSeekbarStyle.Timeline) 3.2f else 3.5f
+
+  val density = LocalDensity.current
+  val waveLengthPx = with(density) { waveLengthDp.dp.toPx() }
+  val phaseSpeedPx = with(density) { 14.dp.toPx() }
+
   var phaseOffset by remember { mutableFloatStateOf(0f) }
   LaunchedEffect(isPaused, seekbarStyle) {
-    if (!isPaused && seekbarStyle == AudioSeekbarStyle.Wavy) {
-      while (true) {
-        withFrameNanos { _ ->
-          phaseOffset = (phaseOffset + 1.5f) % 360f
-        }
+    if (isPaused || !isWavyStyle) return@LaunchedEffect
+    var lastFrameTime = withFrameMillis { it }
+    while (isActive) {
+      withFrameMillis { frameTimeMillis ->
+        val deltaTime = (frameTimeMillis - lastFrameTime) / 1000f
+        phaseOffset = (phaseOffset + deltaTime * phaseSpeedPx) % waveLengthPx
+        lastFrameTime = frameTimeMillis
       }
     }
   }
+
+  val wavyPath = remember { Path() }
 
   val displayPosition = if (isDragging) dragPosition else animatedPosition.value
   val progressFraction = if (duration > 0f) (displayPosition / duration).coerceIn(0f, 1f) else 0f
@@ -340,7 +365,7 @@ private fun AudioProgressBar(
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(28.dp)
+        .height(32.dp)
         .pointerInput(duration) {
           if (duration <= 0f) return@pointerInput
           awaitPointerEventScope {
@@ -371,105 +396,107 @@ private fun AudioProgressBar(
         },
       contentAlignment = Alignment.Center
     ) {
-      Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
+      Canvas(modifier = Modifier.fillMaxWidth().height(28.dp)) {
         val width = size.width
         val height = size.height
         val centerY = height / 2f
+        val playedPx = progressFraction * width
+        val bufferPx = bufferFraction * width
+        val strokeWidthPx = (if (isWavyStyle) strokeWidthDp else 3.2f).dp.toPx()
 
-        if (seekbarStyle == AudioSeekbarStyle.Wavy) {
-          val waveAmplitude = 4.dp.toPx()
-          val waveLength = 48.dp.toPx()
-          val strokeWidth = 3.dp.toPx()
-
-          // Draw active wavy path
-          val activeWidth = progressFraction * width
-          if (activeWidth > 0f) {
-            val activePath = Path().apply {
-              moveTo(0f, centerY)
-              var x = 0f
-              val step = 3.dp.toPx()
-              while (x <= activeWidth) {
-                val rad = ((x + phaseOffset * 3f) / waveLength) * 2f * Math.PI.toFloat()
-                val y = centerY + kotlin.math.sin(rad) * waveAmplitude
-                lineTo(x, y)
-                x += step
-              }
-            }
-            drawPath(
-              path = activePath,
-              color = activeColor,
-              style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-          }
-
-          // Draw remaining wavy path
-          if (activeWidth < width) {
-            val inactivePath = Path().apply {
-              val firstRad = ((activeWidth + phaseOffset * 3f) / waveLength) * 2f * Math.PI.toFloat()
-              moveTo(activeWidth, centerY + kotlin.math.sin(firstRad) * waveAmplitude)
-              var x = activeWidth
-              val step = 3.dp.toPx()
-              while (x <= width) {
-                val rad = ((x + phaseOffset * 3f) / waveLength) * 2f * Math.PI.toFloat()
-                val y = centerY + kotlin.math.sin(rad) * waveAmplitude
-                lineTo(x, y)
-                x += step
-              }
-            }
-            drawPath(
-              path = inactivePath,
-              color = inactiveColor,
-              style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-          }
-
-          // Thumb on the wavy line
-          val thumbRad = ((activeWidth + phaseOffset * 3f) / waveLength) * 2f * Math.PI.toFloat()
-          val thumbY = centerY + kotlin.math.sin(thumbRad) * waveAmplitude
-          val thumbRadius = if (isDragging) 8.dp.toPx() else 6.dp.toPx()
-          drawCircle(
-            color = activeColor,
-            radius = thumbRadius,
-            center = Offset(activeWidth, thumbY)
-          )
-        } else {
-          // Timeline style (straight line)
-          val cornerRadius = CornerRadius(4.dp.toPx())
-
-          // Inactive track
-          drawRoundRect(
+        // 1. Draw unplayed straight line
+        if (playedPx < width) {
+          drawLine(
             color = inactiveColor,
-            topLeft = Offset(0f, centerY - 2.dp.toPx()),
-            size = Size(width, 4.dp.toPx()),
-            cornerRadius = cornerRadius
-          )
-
-          // Buffered track
-          if (bufferFraction > progressFraction) {
-            drawRoundRect(
-              color = bufferedColor,
-              topLeft = Offset(progressFraction * width, centerY - 2.dp.toPx()),
-              size = Size((bufferFraction - progressFraction) * width, 4.dp.toPx()),
-              cornerRadius = cornerRadius
-            )
-          }
-
-          // Active track
-          drawRoundRect(
-            color = activeColor,
-            topLeft = Offset(0f, centerY - 2.dp.toPx()),
-            size = Size(progressFraction * width, 4.dp.toPx()),
-            cornerRadius = cornerRadius
-          )
-
-          // Thumb indicator
-          val thumbRadius = if (isDragging) 8.dp.toPx() else 6.dp.toPx()
-          drawCircle(
-            color = activeColor,
-            radius = thumbRadius,
-            center = Offset(progressFraction * width, centerY)
+            start = Offset(playedPx, centerY),
+            end = Offset(width, centerY),
+            strokeWidth = strokeWidthPx,
+            cap = StrokeCap.Round,
           )
         }
+
+        // 2. Draw buffered straight line
+        if (bufferPx > playedPx) {
+          drawLine(
+            color = bufferedColor,
+            start = Offset(playedPx, centerY),
+            end = Offset(bufferPx, centerY),
+            strokeWidth = strokeWidthPx,
+            cap = StrokeCap.Round,
+          )
+        }
+
+        // 3. Draw played section
+        if (isWavyStyle) {
+          val amplitudePx = waveAmplitudeDp.dp.toPx()
+          if (playedPx > 0.5f) {
+            wavyPath.reset()
+            wavyPath.moveTo(0f, centerY)
+
+            val step = 2.5.dp.toPx()
+            val decayDist = (waveLengthPx * 1.1f).coerceAtLeast(1f)
+            val fadeInDist = (waveLengthPx * 0.7f).coerceAtLeast(1f)
+
+            var x = 0f
+            while (x < playedPx) {
+              val startEnv = (x / fadeInDist).coerceIn(0f, 1f)
+              val endEnv = ((playedPx - x) / decayDist).coerceIn(0f, 1f)
+              val smoothStart = startEnv * startEnv * (3f - 2f * startEnv)
+              val smoothEnd = endEnv * endEnv * (3f - 2f * endEnv)
+              val env = smoothStart * smoothEnd
+
+              val rad = ((x - phaseOffset) / waveLengthPx) * (2f * Math.PI.toFloat())
+              val y = centerY + kotlin.math.sin(rad) * amplitudePx * env
+              wavyPath.lineTo(x, y)
+              x += step
+            }
+            wavyPath.lineTo(playedPx, centerY)
+
+            drawPath(
+              path = wavyPath,
+              color = activeColor,
+              style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+          }
+        } else {
+          // Normal straight played line
+          if (playedPx > 0f) {
+            drawLine(
+              color = activeColor,
+              start = Offset(0f, centerY),
+              end = Offset(playedPx, centerY),
+              strokeWidth = strokeWidthPx,
+              cap = StrokeCap.Round,
+            )
+          }
+        }
+
+        // 4. Seek dot (thumb)
+        val baseThumbRadius = 6.5.dp.toPx()
+        val thumbRadius = baseThumbRadius + (2.dp.toPx() * animatedInteraction)
+        val dotCenter = Offset(playedPx, centerY)
+
+        if (isWavyStyle) {
+          // Outer soft glow halo
+          drawCircle(
+            color = activeColor.copy(alpha = 0.18f + 0.08f * animatedInteraction),
+            radius = thumbRadius * 2.1f,
+            center = dotCenter,
+          )
+          // Mid glow halo
+          drawCircle(
+            color = activeColor.copy(alpha = 0.32f + 0.10f * animatedInteraction),
+            radius = thumbRadius * 1.48f,
+            center = dotCenter,
+          )
+        }
+
+        // Core solid seek dot
+        drawCircle(
+          color = activeColor,
+          radius = thumbRadius,
+          center = dotCenter,
+        )
       }
     }
 
@@ -1403,7 +1430,7 @@ fun AudioPlayerControls(
         seekbarStyle = audioSeekbarStyle,
         isPaused = paused ?: false,
         onSeek = { value -> viewModel.previewSeekTo(value.toInt()) },
-        onSeekFinished = { targetPosition -> viewModel.seekTo(targetPosition.toInt(), fast = false) },
+        onSeekFinished = { targetPosition -> viewModel.seekTo(targetPosition, fast = false) },
         activeColor = activeAccentColor,
         inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
         bufferedColor = activeAccentColor.copy(alpha = 0.45f),

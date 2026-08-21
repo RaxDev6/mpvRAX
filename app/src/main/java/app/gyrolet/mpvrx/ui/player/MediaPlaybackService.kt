@@ -52,6 +52,7 @@ import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.GesturePreferences
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.ui.icons.Icons
+import app.gyrolet.mpvrx.ui.widget.MusicAppWidgetProvider
 import app.gyrolet.mpvrx.utils.media.PlaybackStateEvents
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
 import `is`.xyz.mpv.MPVLib
@@ -368,10 +369,13 @@ class MediaPlaybackService :
       PlaybackSession.observeProperty("media-title", MPVLib.MpvFormat.MPV_FORMAT_STRING)
       PlaybackSession.observeProperty("metadata/artist", MPVLib.MpvFormat.MPV_FORMAT_STRING)
       PlaybackSession.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+      PlaybackSession.observeProperty("time-start", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+      PlaybackSession.observeProperty("playback-time", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
       PlaybackSession.observeProperty("duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
       PlaybackSession.observeProperty("speed", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
       PlaybackSession.observeProperty("chapter", MPVLib.MpvFormat.MPV_FORMAT_INT64)
       PlaybackSession.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+      PlaybackSession.observeProperty("seekable", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
       Log.d(TAG, "MPV observer registered")
     } catch (e: Exception) {
       Log.e(TAG, "Error registering MPV observer", e)
@@ -664,7 +668,7 @@ class MediaPlaybackService :
       if (playerPreferences.usePreciseSeeking.get()) {
         "relative+exact"
       } else {
-        "relative+keyframes"
+        "relative"
       }
     PlaybackSession.command("seek", seconds.toString(), seekMode)
     refreshTransportControls()
@@ -814,6 +818,7 @@ class MediaPlaybackService :
     )
     abandonAudioOwnership()
     stopForegroundNotification()
+    MusicAppWidgetProvider.updateAllWidgets(this)
     stopSelf()
   }
 
@@ -898,7 +903,10 @@ class MediaPlaybackService :
               val duration = sanitizedDurationMs()
               val resolvedPosition = pos.coerceIn(0L, duration.takeIf { it > 0L } ?: Long.MAX_VALUE)
               currentPositionSeconds = resolvedPosition / 1000.0
-              PlaybackSession.setPropertyDouble("time-pos", currentPositionSeconds)
+              val timeStart = PlaybackSession.getPropertyDouble("time-start") ?: 0.0
+              val seekTarget = currentPositionSeconds + timeStart
+              val seekMode = if (playerPreferences.usePreciseSeeking.get()) "absolute+exact" else "absolute"
+              PlaybackSession.command("seek", seekTarget.toString(), seekMode)
               refreshTransportControls()
             }
 
@@ -956,6 +964,7 @@ class MediaPlaybackService :
       }
       mediaSession.setMetadata(metadataBuilder.build())
       mediaSession.setSessionActivity(buildContentIntent())
+      MusicAppWidgetProvider.updateAllWidgets(this)
     } catch (e: Exception) {
       Log.e(TAG, "Error updating MediaSession metadata", e)
     }
@@ -998,6 +1007,7 @@ class MediaPlaybackService :
           .setState(state, sanitizedPositionMs(), stateSpeed, SystemClock.elapsedRealtime())
           .build(),
       )
+      MusicAppWidgetProvider.updateAllWidgets(this)
     } catch (e: Exception) {
       Log.e(TAG, "Error updating MediaSession playback state", e)
     }
@@ -1403,8 +1413,10 @@ class MediaPlaybackService :
     value: Double,
   ) {
     when (property) {
-      "time-pos" -> {
-        currentPositionSeconds = value.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+      "playback-time", "time-pos" -> {
+        val timeStart = if (property == "playback-time") 0.0 else (PlaybackSession.getPropertyDouble("time-start") ?: 0.0)
+        val normalized = (value - timeStart).coerceAtLeast(0.0)
+        currentPositionSeconds = normalized.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
         val currentTime = SystemClock.elapsedRealtime()
         val updateInterval =
           if (useProgressNotification()) {

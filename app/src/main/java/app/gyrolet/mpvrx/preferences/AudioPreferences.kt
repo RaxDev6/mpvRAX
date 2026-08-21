@@ -102,6 +102,7 @@ enum class AudioSeekbarStyle(
   @StringRes val titleRes: Int,
 ) {
   Timeline(R.string.seekbar_style_timeline),
+  Normal(R.string.seekbar_style_normal),
   Wavy(R.string.seekbar_style_wavy),
 }
 
