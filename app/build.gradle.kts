@@ -225,7 +225,7 @@ androidComponents {
       output.versionCode.set(
         (output.versionCode.orNull ?: 0) * 10 + (abiCodes[abi] ?: 0),
       )
-      val name = if (abi != null) "mpvRax-$abi.apk" else "mpvRax.apk"
+      val name = if (abi != null) "mpvRax-$abi.apk" else "mpvRax-universal.apk"
       output.outputFileName.set(name)
     }
   }
