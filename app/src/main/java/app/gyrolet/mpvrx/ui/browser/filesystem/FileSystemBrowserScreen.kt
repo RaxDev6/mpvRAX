@@ -214,6 +214,7 @@ fun FileSystemBrowserScreen(path: String? = null) {
   var swipeDeleteVideo by remember { mutableStateOf<app.gyrolet.mpvrx.domain.media.model.Video?>(null) }
   val addToPlaylistDialogOpen = rememberSaveable { mutableStateOf(false) }
   val compressorDialogOpen = rememberSaveable { mutableStateOf(false) }
+  val videoToAudioDialogOpen = rememberSaveable { mutableStateOf(false) }
 
   // FAB visibility for scroll-based hiding
   val isFabVisible = remember { mutableStateOf(true) }
@@ -928,10 +929,13 @@ fun FileSystemBrowserScreen(path: String? = null) {
           }
         },
         onDownscaleClick = { compressorDialogOpen.value = true },
+        onVideoToAudioClick = { videoToAudioDialogOpen.value = true },
         onRenameClick = { renameDialogOpen.value = true },
         onDeleteClick = { deleteDialogOpen = true },
         onAddToPlaylistClick = { addToPlaylistDialogOpen.value = true },
         showDownscale =
+          selectedVideos.isNotEmpty() && selectedVideos.none { it.isAudio } && selectedFolders.isEmpty(),
+        showVideoToAudio =
           selectedVideos.isNotEmpty() && selectedVideos.none { it.isAudio } && selectedFolders.isEmpty(),
         showRename = selectionManager.isSingleSelection,
         showAddToPlaylist = !BuildConfig.ENABLE_UPDATE_FEATURE && onlyVideosSelected,
@@ -1062,6 +1066,24 @@ fun FileSystemBrowserScreen(path: String? = null) {
       } else {
         LaunchedEffect(Unit) {
           compressorDialogOpen.value = false
+        }
+      }
+    }
+
+    if (videoToAudioDialogOpen.value) {
+      if (selectedVideos.isNotEmpty() && selectedVideos.none { it.isAudio }) {
+        app.gyrolet.mpvrx.ui.browser.dialogs.VideoToAudioOverlay(
+          isOpen = true,
+          videos = selectedVideos,
+          onDismiss = {
+            videoToAudioDialogOpen.value = false
+            selectionManager.clear()
+            viewModel.refresh()
+          },
+        )
+      } else {
+        LaunchedEffect(Unit) {
+          videoToAudioDialogOpen.value = false
         }
       }
     }

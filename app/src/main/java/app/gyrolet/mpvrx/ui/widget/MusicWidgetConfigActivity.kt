@@ -309,17 +309,19 @@ private fun WidgetLivePreviewCard(config: MusicWidgetConfig) {
     WidgetTheme.LIGHT -> false
   }
 
-  val baseBg = if (isDark) Color(0xFF1C1B1F) else Color(0xFFFDF8FD)
+  val baseBg = if (isDark) Color(0xFF1E1B20) else Color(0xFFF3EDF7)
   val alpha = config.opacityPercent / 100f
   val bgColor = baseBg.copy(alpha = alpha)
-  val textColor = if (isDark) Color.White else Color(0xFF1C1B1F)
-  val textSecondaryColor = textColor.copy(alpha = 0.7f)
+  val textColor = if (isDark) Color(0xFFE6E1E5) else Color(0xFF1D1B20)
+  val textSecondaryColor = if (isDark) Color(0xB3CAC4D0) else Color(0x9949454E)
   val accentColor = if (isDark) Color(0xFFD0BCFF) else Color(0xFF6750A4)
+  val onAccentColor = if (isDark) Color(0xFF381E72) else Color(0xFFFFFFFF)
+  val artBgColor = accentColor.copy(alpha = if (isDark) 0.2f else 0.15f)
 
   Card(
     shape = RoundedCornerShape(config.cornerRadiusDp.dp),
     colors = CardDefaults.cardColors(containerColor = bgColor),
-    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     modifier = Modifier
       .fillMaxWidth()
       .height(96.dp)
@@ -327,7 +329,7 @@ private fun WidgetLivePreviewCard(config: MusicWidgetConfig) {
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .padding(12.dp)
+        .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
       Row(
         modifier = Modifier
@@ -339,8 +341,8 @@ private fun WidgetLivePreviewCard(config: MusicWidgetConfig) {
           Box(
             modifier = Modifier
               .size(56.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(accentColor.copy(alpha = 0.2f)),
+              .clip(RoundedCornerShape(16.dp))
+              .background(artBgColor),
             contentAlignment = Alignment.Center
           ) {
             Icon(
@@ -350,7 +352,7 @@ private fun WidgetLivePreviewCard(config: MusicWidgetConfig) {
               modifier = Modifier.size(28.dp)
             )
           }
-          Spacer(modifier = Modifier.width(12.dp))
+          Spacer(modifier = Modifier.width(14.dp))
         }
 
         Column(
@@ -381,21 +383,21 @@ private fun WidgetLivePreviewCard(config: MusicWidgetConfig) {
               imageVector = Icons.RoundedFilled.SkipPrevious,
               contentDescription = null,
               tint = textColor,
-              modifier = Modifier.size(32.dp)
+              modifier = Modifier.size(36.dp).padding(4.dp)
             )
           }
 
           Box(
             modifier = Modifier
-              .size(40.dp)
+              .size(44.dp)
               .clip(CircleShape)
-              .background(accentColor.copy(alpha = 0.15f)),
+              .background(accentColor),
             contentAlignment = Alignment.Center
           ) {
             Icon(
               imageVector = Icons.RoundedFilled.PlayArrow,
               contentDescription = null,
-              tint = accentColor,
+              tint = onAccentColor,
               modifier = Modifier.size(26.dp)
             )
           }
@@ -405,7 +407,7 @@ private fun WidgetLivePreviewCard(config: MusicWidgetConfig) {
               imageVector = Icons.RoundedFilled.SkipNext,
               contentDescription = null,
               tint = textColor,
-              modifier = Modifier.size(32.dp)
+              modifier = Modifier.size(36.dp).padding(4.dp)
             )
           }
         }

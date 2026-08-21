@@ -30,6 +30,7 @@ import app.gyrolet.mpvrx.repository.NetworkRepository
 import app.gyrolet.mpvrx.ui.player.AndroidNativeCompat
 import app.gyrolet.mpvrx.ui.player.PlaybackPhase
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
+import app.gyrolet.mpvrx.ui.widget.MusicAppWidgetProvider
 import `is`.xyz.mpv.FastThumbnails
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -104,6 +105,14 @@ class App :
         )
       }.onFailure { error ->
         Log.e(TAG, "Failed to initialize MediaInfoActivityAlias setting on launch", error)
+      }
+    }
+
+    applicationScope.launch {
+      PlaybackSession.state.collectLatest {
+        runCatching {
+          MusicAppWidgetProvider.updateAllWidgets(this@App)
+        }
       }
     }
 

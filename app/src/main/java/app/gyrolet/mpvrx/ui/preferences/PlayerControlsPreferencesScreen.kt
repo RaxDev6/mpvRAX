@@ -225,7 +225,14 @@ object PlayerControlsPreferencesScreen : Screen {
             val useWavySeekbar by playerPrefs.useWavySeekbar.collectAsState()
 
             val displayedStyles = remember {
-              listOf(SeekbarStyle.Timeline, SeekbarStyle.Normal, SeekbarStyle.Wavy)
+              listOf(
+                SeekbarStyle.Timeline,
+                SeekbarStyle.Normal,
+                SeekbarStyle.Standard,
+                SeekbarStyle.Wavy,
+                SeekbarStyle.Thick,
+                SeekbarStyle.Slim,
+              )
             }
             PreferenceCard {
               displayedStyles.forEachIndexed { index, style ->

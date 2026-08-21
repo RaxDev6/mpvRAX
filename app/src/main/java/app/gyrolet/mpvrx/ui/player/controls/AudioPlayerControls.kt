@@ -402,101 +402,305 @@ private fun AudioProgressBar(
         val centerY = height / 2f
         val playedPx = progressFraction * width
         val bufferPx = bufferFraction * width
-        val strokeWidthPx = (if (isWavyStyle) strokeWidthDp else 3.2f).dp.toPx()
 
-        // 1. Draw unplayed straight line
-        if (playedPx < width) {
-          drawLine(
-            color = inactiveColor,
-            start = Offset(playedPx, centerY),
-            end = Offset(width, centerY),
-            strokeWidth = strokeWidthPx,
-            cap = StrokeCap.Round,
-          )
-        }
-
-        // 2. Draw buffered straight line
-        if (bufferPx > playedPx) {
-          drawLine(
-            color = bufferedColor,
-            start = Offset(playedPx, centerY),
-            end = Offset(bufferPx, centerY),
-            strokeWidth = strokeWidthPx,
-            cap = StrokeCap.Round,
-          )
-        }
-
-        // 3. Draw played section
-        if (isWavyStyle) {
-          val amplitudePx = waveAmplitudeDp.dp.toPx()
-          if (playedPx > 0.5f) {
-            wavyPath.reset()
-            wavyPath.moveTo(0f, centerY)
-
-            val step = 2.5.dp.toPx()
-            val decayDist = (waveLengthPx * 1.1f).coerceAtLeast(1f)
-            val fadeInDist = (waveLengthPx * 0.7f).coerceAtLeast(1f)
-
-            var x = 0f
-            while (x < playedPx) {
-              val startEnv = (x / fadeInDist).coerceIn(0f, 1f)
-              val endEnv = ((playedPx - x) / decayDist).coerceIn(0f, 1f)
-              val smoothStart = startEnv * startEnv * (3f - 2f * startEnv)
-              val smoothEnd = endEnv * endEnv * (3f - 2f * endEnv)
-              val env = smoothStart * smoothEnd
-
-              val rad = ((x - phaseOffset) / waveLengthPx) * (2f * Math.PI.toFloat())
-              val y = centerY + kotlin.math.sin(rad) * amplitudePx * env
-              wavyPath.lineTo(x, y)
-              x += step
+        when (seekbarStyle) {
+          AudioSeekbarStyle.Timeline -> {
+            val strokeWidthPx = 3.2.dp.toPx()
+            // 1. Draw unplayed straight line
+            if (playedPx < width) {
+              drawLine(
+                color = inactiveColor,
+                start = Offset(playedPx, centerY),
+                end = Offset(width, centerY),
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round,
+              )
             }
-            wavyPath.lineTo(playedPx, centerY)
 
-            drawPath(
-              path = wavyPath,
+            // 2. Draw buffered straight line
+            if (bufferPx > playedPx) {
+              drawLine(
+                color = bufferedColor,
+                start = Offset(playedPx, centerY),
+                end = Offset(bufferPx, centerY),
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round,
+              )
+            }
+
+            // 3. Draw active wavy path
+            if (playedPx > 0.5f) {
+              wavyPath.reset()
+              wavyPath.moveTo(0f, centerY)
+
+              val step = 2.5.dp.toPx()
+              val decayDist = (waveLengthPx * 1.1f).coerceAtLeast(1f)
+              val fadeInDist = (waveLengthPx * 0.7f).coerceAtLeast(1f)
+              val amplitudePx = waveAmplitudeDp.dp.toPx()
+
+              var x = 0f
+              while (x < playedPx) {
+                val startEnv = (x / fadeInDist).coerceIn(0f, 1f)
+                val endEnv = ((playedPx - x) / decayDist).coerceIn(0f, 1f)
+                val smoothStart = startEnv * startEnv * (3f - 2f * startEnv)
+                val smoothEnd = endEnv * endEnv * (3f - 2f * endEnv)
+                val env = smoothStart * smoothEnd
+
+                val rad = ((x - phaseOffset) / waveLengthPx) * (2f * Math.PI.toFloat())
+                val y = centerY + kotlin.math.sin(rad) * amplitudePx * env
+                wavyPath.lineTo(x, y)
+                x += step
+              }
+              wavyPath.lineTo(playedPx, centerY)
+
+              drawPath(
+                path = wavyPath,
+                color = activeColor,
+                style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+              )
+            }
+
+            // 4. Glowing halo seek dot (thumb)
+            val baseThumbRadius = 6.5.dp.toPx()
+            val thumbRadius = baseThumbRadius + (2.dp.toPx() * animatedInteraction)
+            val dotCenter = Offset(playedPx, centerY)
+
+            drawCircle(
+              color = activeColor.copy(alpha = 0.18f + 0.08f * animatedInteraction),
+              radius = thumbRadius * 2.1f,
+              center = dotCenter,
+            )
+            drawCircle(
+              color = activeColor.copy(alpha = 0.32f + 0.10f * animatedInteraction),
+              radius = thumbRadius * 1.48f,
+              center = dotCenter,
+            )
+            drawCircle(
               color = activeColor,
-              style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+              radius = thumbRadius,
+              center = dotCenter,
             )
           }
-        } else {
-          // Normal straight played line
-          if (playedPx > 0f) {
-            drawLine(
+          AudioSeekbarStyle.Normal -> {
+            val strokeWidthPx = 3.2.dp.toPx()
+            if (playedPx < width) {
+              drawLine(
+                color = inactiveColor,
+                start = Offset(playedPx, centerY),
+                end = Offset(width, centerY),
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round,
+              )
+            }
+            if (bufferPx > playedPx) {
+              drawLine(
+                color = bufferedColor,
+                start = Offset(playedPx, centerY),
+                end = Offset(bufferPx, centerY),
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round,
+              )
+            }
+            if (playedPx > 0f) {
+              drawLine(
+                color = activeColor,
+                start = Offset(0f, centerY),
+                end = Offset(playedPx, centerY),
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round,
+              )
+            }
+            val baseThumbRadius = 6.5.dp.toPx()
+            val thumbRadius = baseThumbRadius + (2.dp.toPx() * animatedInteraction)
+            drawCircle(
               color = activeColor,
-              start = Offset(0f, centerY),
-              end = Offset(playedPx, centerY),
-              strokeWidth = strokeWidthPx,
-              cap = StrokeCap.Round,
+              radius = thumbRadius,
+              center = Offset(playedPx, centerY),
             )
           }
+          AudioSeekbarStyle.Wavy -> {
+            val strokeWidthPx = 3.5.dp.toPx()
+            if (playedPx < width) {
+              drawLine(
+                color = inactiveColor,
+                start = Offset(playedPx, centerY),
+                end = Offset(width, centerY),
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round,
+              )
+            }
+            if (bufferPx > playedPx) {
+              drawLine(
+                color = bufferedColor,
+                start = Offset(playedPx, centerY),
+                end = Offset(bufferPx, centerY),
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round,
+              )
+            }
+            if (playedPx > 0.5f) {
+              wavyPath.reset()
+              wavyPath.moveTo(0f, centerY)
+              val step = 2.5.dp.toPx()
+              val decayDist = (waveLengthPx * 1.1f).coerceAtLeast(1f)
+              val fadeInDist = (waveLengthPx * 0.7f).coerceAtLeast(1f)
+              val amplitudePx = waveAmplitudeDp.dp.toPx()
+
+              var x = 0f
+              while (x < playedPx) {
+                val startEnv = (x / fadeInDist).coerceIn(0f, 1f)
+                val endEnv = ((playedPx - x) / decayDist).coerceIn(0f, 1f)
+                val smoothStart = startEnv * startEnv * (3f - 2f * startEnv)
+                val smoothEnd = endEnv * endEnv * (3f - 2f * endEnv)
+                val env = smoothStart * smoothEnd
+
+                val rad = ((x - phaseOffset) / waveLengthPx) * (2f * Math.PI.toFloat())
+                val y = centerY + kotlin.math.sin(rad) * amplitudePx * env
+                wavyPath.lineTo(x, y)
+                x += step
+              }
+              wavyPath.lineTo(playedPx, centerY)
+
+              drawPath(
+                path = wavyPath,
+                color = activeColor,
+                style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+              )
+            }
+            val baseThumbRadius = 6.5.dp.toPx()
+            val thumbRadius = baseThumbRadius + (2.dp.toPx() * animatedInteraction)
+            val dotCenter = Offset(playedPx, centerY)
+            drawCircle(
+              color = activeColor.copy(alpha = 0.18f + 0.08f * animatedInteraction),
+              radius = thumbRadius * 2.1f,
+              center = dotCenter,
+            )
+            drawCircle(
+              color = activeColor.copy(alpha = 0.32f + 0.10f * animatedInteraction),
+              radius = thumbRadius * 1.48f,
+              center = dotCenter,
+            )
+            drawCircle(
+              color = activeColor,
+              radius = thumbRadius,
+              center = dotCenter,
+            )
+          }
+          AudioSeekbarStyle.Standard -> {
+            val trackH = 8.dp.toPx()
+            val radius = trackH / 2f
+            val thumbW = 3.dp.toPx()
+            val thumbH = 14.dp.toPx()
+            val gapHalf = (thumbW + 10.dp.toPx()) / 2f
+            val thumbStart = (playedPx - gapHalf).coerceIn(0f, width)
+            val thumbEnd = (playedPx + gapHalf).coerceIn(0f, width)
+
+            // Inactive track
+            drawRoundRect(
+              color = inactiveColor,
+              topLeft = Offset(thumbEnd, centerY - radius),
+              size = Size((width - thumbEnd).coerceAtLeast(0f), trackH),
+              cornerRadius = CornerRadius(radius),
+            )
+            // Buffered track
+            if (bufferPx > thumbEnd) {
+              drawRoundRect(
+                color = bufferedColor,
+                topLeft = Offset(thumbEnd, centerY - radius),
+                size = Size((bufferPx - thumbEnd).coerceAtLeast(0f), trackH),
+                cornerRadius = CornerRadius(radius),
+              )
+            }
+            // Active track
+            if (thumbStart > 0f) {
+              drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(0f, centerY - radius),
+                size = Size(thumbStart, trackH),
+                cornerRadius = CornerRadius(radius),
+              )
+            }
+            // Vertical thumb bar
+            drawRoundRect(
+              color = activeColor,
+              topLeft = Offset(playedPx - thumbW / 2f, centerY - thumbH / 2f),
+              size = Size(thumbW, thumbH),
+              cornerRadius = CornerRadius(thumbW / 2f),
+            )
+          }
+          AudioSeekbarStyle.Thick -> {
+            val trackH = 16.dp.toPx()
+            val radius = trackH / 2f
+            val thumbW = 4.dp.toPx()
+            val thumbH = 16.dp.toPx()
+            val gapHalf = (thumbW + 14.dp.toPx()) / 2f
+            val thumbStart = (playedPx - gapHalf).coerceIn(0f, width)
+            val thumbEnd = (playedPx + gapHalf).coerceIn(0f, width)
+
+            // Inactive track
+            drawRoundRect(
+              color = inactiveColor,
+              topLeft = Offset(thumbEnd, centerY - radius),
+              size = Size((width - thumbEnd).coerceAtLeast(0f), trackH),
+              cornerRadius = CornerRadius(radius),
+            )
+            // Buffered track
+            if (bufferPx > thumbEnd) {
+              drawRoundRect(
+                color = bufferedColor,
+                topLeft = Offset(thumbEnd, centerY - radius),
+                size = Size((bufferPx - thumbEnd).coerceAtLeast(0f), trackH),
+                cornerRadius = CornerRadius(radius),
+              )
+            }
+            // Active track
+            if (thumbStart > 0f) {
+              drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(0f, centerY - radius),
+                size = Size(thumbStart, trackH),
+                cornerRadius = CornerRadius(radius),
+              )
+            }
+            // Vertical thumb bar
+            drawRoundRect(
+              color = activeColor,
+              topLeft = Offset(playedPx - thumbW / 2f, centerY - thumbH / 2f),
+              size = Size(thumbW, thumbH),
+              cornerRadius = CornerRadius(thumbW / 2f),
+            )
+          }
+          AudioSeekbarStyle.Slim -> {
+            val trackH = 10.dp.toPx()
+            val radius = trackH / 2f
+
+            // Inactive full background
+            drawRoundRect(
+              color = inactiveColor,
+              topLeft = Offset(0f, centerY - radius),
+              size = Size(width, trackH),
+              cornerRadius = CornerRadius(radius),
+            )
+            // Buffered track
+            if (bufferPx > 0f) {
+              drawRoundRect(
+                color = bufferedColor,
+                topLeft = Offset(0f, centerY - radius),
+                size = Size(bufferPx, trackH),
+                cornerRadius = CornerRadius(radius),
+              )
+            }
+            // Active track
+            if (playedPx > 0f) {
+              drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(0f, centerY - radius),
+                size = Size(playedPx, trackH),
+                cornerRadius = CornerRadius(radius),
+              )
+            }
+          }
         }
-
-        // 4. Seek dot (thumb)
-        val baseThumbRadius = 6.5.dp.toPx()
-        val thumbRadius = baseThumbRadius + (2.dp.toPx() * animatedInteraction)
-        val dotCenter = Offset(playedPx, centerY)
-
-        if (isWavyStyle) {
-          // Outer soft glow halo
-          drawCircle(
-            color = activeColor.copy(alpha = 0.18f + 0.08f * animatedInteraction),
-            radius = thumbRadius * 2.1f,
-            center = dotCenter,
-          )
-          // Mid glow halo
-          drawCircle(
-            color = activeColor.copy(alpha = 0.32f + 0.10f * animatedInteraction),
-            radius = thumbRadius * 1.48f,
-            center = dotCenter,
-          )
-        }
-
-        // Core solid seek dot
-        drawCircle(
-          color = activeColor,
-          radius = thumbRadius,
-          center = dotCenter,
-        )
       }
     }
 

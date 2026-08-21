@@ -250,11 +250,12 @@ object PlaybackSession : MPVLib.EventObserver {
           MPVLib.setPropertyString("android-surface-size", "${resolvedWidth}x$resolvedHeight")
         }
       }
-      MPVLib.setOptionString("force-window", "yes")
+      MPVLib.setPropertyString("force-window", "yes")
       MPVLib.setPropertyString("vo", desiredVideoOutput)
       attachedSurfaceOwner = owner
       updateState { it.copy(surfaceAttached = true) }
       restoreSuspendedVideoTrackLocked()
+      ensureVideoTrackActiveOnSurfaceAttachedLocked()
       true
     }
 
@@ -275,7 +276,7 @@ object PlaybackSession : MPVLib.EventObserver {
       // Audio remains untouched, so background/audio-only playback continues normally.
       suspendVideoTrackForSurfaceLossLocked()
       runCatching { MPVLib.setPropertyString("vo", "null") }
-      runCatching { MPVLib.setOptionString("force-window", "no") }
+      runCatching { MPVLib.setPropertyString("force-window", "no") }
       runCatching { MPVLib.detachSurface() }
       attachedSurfaceOwner = null
       updateState { it.copy(surfaceAttached = false) }
@@ -559,7 +560,7 @@ object PlaybackSession : MPVLib.EventObserver {
       generation
     }
 
-  private fun isAudioOnlyMedia(item: PlaybackItem): Boolean {
+  internal fun isAudioOnlyMedia(item: PlaybackItem): Boolean {
     val mimeType = item.mimeType.orEmpty()
     if (mimeType.startsWith("audio/", ignoreCase = true)) return true
     if (mimeType.startsWith("video/", ignoreCase = true)) return false
@@ -1095,7 +1096,7 @@ object PlaybackSession : MPVLib.EventObserver {
       suspendedVideoTrack = null
       return
     }
-    if (!current.surfaceAttached || current.phase !in setOf(PlaybackPhase.READY, PlaybackPhase.BACKGROUND)) return
+    if (!current.surfaceAttached || current.phase !in setOf(PlaybackPhase.LOADING, PlaybackPhase.READY, PlaybackPhase.BACKGROUND)) return
 
     runCatching { MPVLib.setPropertyInt("vid", suspended.id) }
       .onSuccess {
@@ -1104,6 +1105,23 @@ object PlaybackSession : MPVLib.EventObserver {
       }.onFailure { error ->
         Log.w(TAG, "Failed to restore video track ${suspended.id} after Surface reattachment", error)
       }
+  }
+
+  private fun ensureVideoTrackActiveOnSurfaceAttachedLocked() {
+    val current = _state.value
+    if (!current.surfaceAttached) return
+    val currentItem = current.currentItem ?: return
+    if (isAudioOnlyMedia(currentItem)) return
+
+    if (current.phase in setOf(PlaybackPhase.LOADING, PlaybackPhase.READY, PlaybackPhase.BACKGROUND)) {
+      val activeVid = runCatching { MPVLib.getPropertyString("vid") }.getOrNull()
+      if (activeVid == null || activeVid == "no" || activeVid == "0") {
+        runCatching { MPVLib.setPropertyString("vid", "auto") }
+          .onSuccess {
+            Log.d(TAG, "Re-enabled video track to auto upon surface attachment")
+          }
+      }
+    }
   }
 
   private fun resolvePlayableUri(item: PlaybackItem): ResolvedPlayable {

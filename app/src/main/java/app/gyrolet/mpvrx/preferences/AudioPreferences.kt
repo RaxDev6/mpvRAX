@@ -103,6 +103,9 @@ enum class AudioSeekbarStyle(
 ) {
   Timeline(R.string.seekbar_style_timeline),
   Normal(R.string.seekbar_style_normal),
+  Standard(R.string.seekbar_style_standard),
   Wavy(R.string.seekbar_style_wavy),
+  Thick(R.string.seekbar_style_thick),
+  Slim(R.string.seekbar_style_slim),
 }
 

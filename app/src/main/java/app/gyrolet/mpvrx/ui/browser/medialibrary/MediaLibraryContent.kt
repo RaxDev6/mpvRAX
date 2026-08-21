@@ -217,6 +217,7 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
     }
 
   val compressorDialogOpen = rememberSaveable { mutableStateOf(false) }
+  val videoToAudioDialogOpen = rememberSaveable { mutableStateOf(false) }
   val folderPickerOpen = rememberSaveable { mutableStateOf(false) }
   val operationType = remember { mutableStateOf<CopyPasteOps.OperationType?>(null) }
   val progressDialogOpen = rememberSaveable { mutableStateOf(false) }
@@ -715,12 +716,14 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
             }
           },
           onDownscaleClick = { compressorDialogOpen.value = true },
+          onVideoToAudioClick = { videoToAudioDialogOpen.value = true },
           onRenameClick = { renameDialogOpen.value = true },
           onDeleteClick = { deleteDialogOpen.value = true },
           onAddToPlaylistClick = { addToPlaylistDialogOpen.value = true },
           showCopy = true,
           showMove = true,
           showDownscale = selectionManager.getSelectedItems().let { items -> items.isNotEmpty() && items.none { it.isAudio } },
+          showVideoToAudio = selectionManager.getSelectedItems().let { items -> items.isNotEmpty() && items.none { it.isAudio } },
           showRename = selectionManager.selectedCount > 0,
           modifier =
             Modifier.padding(
@@ -877,6 +880,21 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
           videos = selectedVideos,
           onDismiss = {
             compressorDialogOpen.value = false
+            selectionManager.clear()
+            viewModel.refresh()
+          },
+        )
+      }
+    }
+
+    if (videoToAudioDialogOpen.value) {
+      val selectedVideos = selectionManager.getSelectedItems()
+      if (selectedVideos.isNotEmpty() && selectedVideos.none { it.isAudio }) {
+        app.gyrolet.mpvrx.ui.browser.dialogs.VideoToAudioOverlay(
+          isOpen = true,
+          videos = selectedVideos,
+          onDismiss = {
+            videoToAudioDialogOpen.value = false
             selectionManager.clear()
             viewModel.refresh()
           },

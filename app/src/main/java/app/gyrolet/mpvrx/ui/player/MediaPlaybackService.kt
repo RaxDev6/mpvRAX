@@ -26,6 +26,8 @@ import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
@@ -45,6 +47,7 @@ import androidx.media.session.MediaButtonReceiver
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.database.entities.PlaybackStateEntity
 import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
+import app.gyrolet.mpvrx.domain.thumbnail.EmbeddedArtworkResolver
 import app.gyrolet.mpvrx.domain.torrent.TorrentStreamingEngine
 import app.gyrolet.mpvrx.preferences.AdvancedPreferences
 import app.gyrolet.mpvrx.preferences.AudioPreferences
@@ -67,6 +70,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.lang.ref.WeakReference
@@ -143,7 +147,7 @@ class MediaPlaybackService :
       }
 
     internal fun relinquishMediaSessionToActivity() {
-      activeInstance?.deactivateMediaSession()
+      // Keep MediaSessionCompat active so media controls remain continuously connected
     }
 
     internal fun takeAudioOwnershipForDetachedPlayback(): Boolean = activeInstance?.takeAudioOwnership() == true
@@ -395,6 +399,15 @@ class MediaPlaybackService :
 
     if (!PlaybackSession.isInitialized) {
       Log.w(TAG, "Ignoring playback service start without a live playback session")
+      runCatching {
+        val type =
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+          } else {
+            0
+          }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
+      }
       stopForegroundNotification()
       stopSelf(startId)
       return START_NOT_STICKY
@@ -473,6 +486,10 @@ class MediaPlaybackService :
       PlaybackSession.setPropertyBoolean("pause", true)
     }
 
+    if (thumbnail == null && (!mediaUri.isNullOrBlank() || mediaIdentifier.isNotBlank())) {
+      loadArtworkAndMetadataForCurrentTrack(mediaUri, mediaIdentifier)
+    }
+
     refreshNotificationPalette()
 
     updateMediaSessionMetadata()
@@ -521,6 +538,67 @@ class MediaPlaybackService :
     result.sendResult(mutableListOf())
   }
 
+  private var artworkLoadJob: Job? = null
+
+  private fun loadArtworkAndMetadataForCurrentTrack(
+    uriStr: String?,
+    stableId: String,
+  ) {
+    artworkLoadJob?.cancel()
+    if (uriStr.isNullOrBlank()) return
+    artworkLoadJob =
+      serviceScope.launch(Dispatchers.IO) {
+        val parsedUri = runCatching { Uri.parse(uriStr) }.getOrNull() ?: return@launch
+        val cleanPath =
+          when {
+            parsedUri.scheme == "file" -> parsedUri.path
+            parsedUri.scheme == "content" -> null
+            else -> uriStr
+          }
+        val retriever = MediaMetadataRetriever()
+        var extractedArtist: String? = null
+        var extractedTitle: String? = null
+        val artworkBitmap: Bitmap? =
+          runCatching {
+            if (cleanPath != null) {
+              retriever.setDataSource(cleanPath)
+            } else {
+              retriever.setDataSource(this@MediaPlaybackService, parsedUri)
+            }
+            extractedArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+            extractedTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+            EmbeddedArtworkResolver.decodeEmbeddedArtwork(cleanPath, retriever)
+          }.getOrNull()
+        runCatching { retriever.release() }
+
+        val finalArtwork = artworkBitmap ?: runCatching { PlaybackSession.grabThumbnail(480) }.getOrNull()
+
+        if (mediaIdentifier != stableId || mediaUri != uriStr) {
+          finalArtwork?.takeIf { !it.isRecycled }?.recycle()
+          return@launch
+        }
+
+        withContext(Dispatchers.Main.immediate) {
+          if (mediaIdentifier != stableId || mediaUri != uriStr) {
+            finalArtwork?.takeIf { !it.isRecycled }?.recycle()
+            return@withContext
+          }
+          if (mediaArtist.isBlank() && !extractedArtist.isNullOrBlank()) {
+            mediaArtist = extractedArtist.orEmpty()
+          }
+          if (mediaTitle.isBlank() && !extractedTitle.isNullOrBlank()) {
+            mediaTitle = FileTypeUtils.stripExtension(extractedTitle.orEmpty())
+          }
+          if (finalArtwork != null) {
+            replaceOwnedThumbnail(finalArtwork)
+            refreshNotificationPalette()
+          }
+          updateMediaSessionMetadata()
+          updateNotification()
+        }
+      }
+  }
+
   fun setMediaInfo(
     title: String,
     artist: String,
@@ -546,6 +624,9 @@ class MediaPlaybackService :
       if (metadataChanged) {
         refreshNotificationPalette()
         updateMediaSessionMetadata()
+      }
+      if (thumbnail == null && (!mediaUri.isNullOrBlank() || mediaIdentifier.isNotBlank())) {
+        loadArtworkAndMetadataForCurrentTrack(mediaUri, mediaIdentifier)
       }
       updateMediaSessionPlaybackState()
       updateNotification()
@@ -580,6 +661,7 @@ class MediaPlaybackService :
       if (!hasAudioFocus) resumeAfterFocusGain = true
       return hasAudioFocus
     }
+    val contentType = if (notificationIsAudio) AudioAttributes.CONTENT_TYPE_MUSIC else AudioAttributes.CONTENT_TYPE_MOVIE
     val request =
       audioFocusRequest ?: AudioFocusRequest
         .Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -587,7 +669,7 @@ class MediaPlaybackService :
           AudioAttributes
             .Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+            .setContentType(contentType)
             .build(),
         ).setOnAudioFocusChangeListener(audioFocusChangeListener)
         .build()
@@ -691,6 +773,7 @@ class MediaPlaybackService :
       currentChapterIndex = -1
       replaceOwnedThumbnail(null)
       refreshNotificationPalette()
+      loadArtworkAndMetadataForCurrentTrack(item.originalUri, item.stableId)
     }
     updateMediaSessionMetadata()
     updateMediaSessionPlaybackState()
@@ -884,12 +967,22 @@ class MediaPlaybackService :
 
             override fun onSkipToNext() {
               Log.d(TAG, "onSkipToNext called")
-              handleMediaNextAction()
+              playNextFromSession()
             }
 
             override fun onSkipToPrevious() {
               Log.d(TAG, "onSkipToPrevious called")
-              handleMediaPreviousAction()
+              playPreviousFromSession()
+            }
+
+            override fun onFastForward() {
+              Log.d(TAG, "onFastForward called")
+              seekByConfiguredInterval(direction = 1)
+            }
+
+            override fun onRewind() {
+              Log.d(TAG, "onRewind called")
+              seekByConfiguredInterval(direction = -1)
             }
 
             override fun onSkipToQueueItem(id: Long) {
@@ -931,7 +1024,7 @@ class MediaPlaybackService :
         )
 
         setPlaybackToLocal(AudioManager.STREAM_MUSIC)
-        isActive = false
+        isActive = true
       }
     sessionToken = mediaSession.sessionToken
   }
@@ -956,11 +1049,13 @@ class MediaPlaybackService :
           .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
           .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, mediaArtist)
           .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
+          .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, mediaArtist)
           .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, sanitizedDurationMs())
 
       thumbnail?.let {
         metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it)
         metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, it)
+        metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, it)
       }
       mediaSession.setMetadata(metadataBuilder.build())
       mediaSession.setSessionActivity(buildContentIntent())
@@ -975,7 +1070,11 @@ class MediaPlaybackService :
       val duration = sanitizedDurationMs()
       var actions =
         PlaybackStateCompat.ACTION_PLAY_PAUSE or
-          PlaybackStateCompat.ACTION_STOP
+          PlaybackStateCompat.ACTION_STOP or
+          PlaybackStateCompat.ACTION_FAST_FORWARD or
+          PlaybackStateCompat.ACTION_REWIND or
+          PlaybackStateCompat.ACTION_SET_REPEAT_MODE or
+          PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE
       actions = actions or if (paused) PlaybackStateCompat.ACTION_PLAY else PlaybackStateCompat.ACTION_PAUSE
       if (duration > 0L) actions = actions or PlaybackStateCompat.ACTION_SEEK_TO
       if (PlaybackSession.hasPrevious()) actions = actions or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS

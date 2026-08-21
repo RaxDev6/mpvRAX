@@ -25,9 +25,6 @@ import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.MediaMetadata
-import android.media.session.MediaSession
-import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -128,12 +125,14 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.android.ext.android.inject
 import okhttp3.OkHttpClient
 import java.io.File
@@ -433,23 +432,6 @@ class PlayerActivity :
    */
   private var serviceBound = false
 
-  // ==================== MediaSession ====================
-
-  /**
-   * MediaSession for integration with system media controls, Android Auto, and Wear OS.
-   */
-  private lateinit var mediaSession: MediaSession
-
-  /**
-   * Tracks whether MediaSession has been successfully initialized.
-   */
-  private var mediaSessionInitialized = false
-
-  /**
-   * Builder for MediaSession playback states.
-   */
-  private lateinit var playbackStateBuilder: PlaybackState.Builder
-
   // ==================== Audio Focus ====================
 
   /**
@@ -597,7 +579,6 @@ class PlayerActivity :
     setupPlayerControls()
     setupVideoTransformObserver()
     setupAudioPlayerViewObserver()
-    setupMediaSession()
     observePlaybackSessionQueue()
     observeTorrentStreamingState()
     // Note: screenStateReceiver is now registered in onStart() and
@@ -1258,7 +1239,6 @@ class PlayerActivity :
       cleanupAudio()
       if (keepBackgroundPlaybackAlive) MediaPlaybackService.takeAudioOwnershipForDetachedPlayback()
       cleanupReceivers()
-      releaseMediaSession()
       if (!keepBackgroundPlaybackAlive && !torrentPickerHandoff) torrentStreamingEngine.stopStream()
     }.onFailure { e ->
       Log.e(TAG, "Error during onDestroy", e)
@@ -1536,33 +1516,38 @@ class PlayerActivity :
         return@runCatching
       }
 
-      if (
-        PlayerLifecyclePolicy.shouldStartBackgroundPlaybackOnStop(
-          backgroundPlaybackEnabled = isBackgroundPlaybackEnabled(),
-          backgroundPlaybackSessionActive = isBackgroundPlaybackSessionActive,
-          isUserFinishing = isUserFinishing,
-          isFinishing = isFinishing,
-          isInPictureInPictureMode = isInPictureInPictureMode,
-          isScreenOffOrLocked = isDeviceScreenOffOrLocked(),
-        )
-      ) {
-        if (startBackgroundPlayback(allowUserPrompt = false) == BackgroundPlaybackStartResult.Started) {
-          isBackgroundPlaybackSessionActive = true
-          disableVideoForBackground()
-        } else {
-          rememberResumeAfterUnlockBeforeForcedPause()
-          viewModel.pause()
+      if (isBackgroundPlaybackEnabled()) {
+        if (
+          PlayerLifecyclePolicy.shouldStartBackgroundPlaybackOnStop(
+            backgroundPlaybackEnabled = true,
+            backgroundPlaybackSessionActive = isBackgroundPlaybackSessionActive,
+            isUserFinishing = isUserFinishing,
+            isFinishing = isFinishing,
+            isInPictureInPictureMode = isInPictureInPictureMode,
+            isScreenOffOrLocked = isDeviceScreenOffOrLocked(),
+          )
+        ) {
+          if (startBackgroundPlayback(allowUserPrompt = false) == BackgroundPlaybackStartResult.Started) {
+            isBackgroundPlaybackSessionActive = true
+            disableVideoForBackground()
+          } else {
+            rememberResumeAfterUnlockBeforeForcedPause()
+            viewModel.pause()
+          }
+          return@runCatching
         }
-        return@runCatching
-      }
 
-      if (isDeviceScreenOffOrLocked() && !isBackgroundPlaybackEnabled()) {
+        if (!isBackgroundPlaybackSessionActive && (isUserFinishing || isFinishing)) {
+          viewModel.pause()
+        } else if (isBackgroundPlaybackSessionActive && !isInBackgroundPlayback) {
+          disableVideoForBackground()
+        }
+      } else {
+        // Background playback is disabled: pause playback, stop service and remove notification
         rememberResumeAfterUnlockBeforeForcedPause()
         viewModel.pause()
-      } else if (!isBackgroundPlaybackSessionActive && (isUserFinishing || isFinishing)) {
-        viewModel.pause()
-      } else if (isBackgroundPlaybackSessionActive && !isInBackgroundPlayback) {
-        disableVideoForBackground()
+        isBackgroundPlaybackSessionActive = false
+        endBackgroundPlayback()
       }
     }.onFailure { e ->
       Log.e(TAG, "Error during onStop", e)
@@ -3254,7 +3239,6 @@ class PlayerActivity :
     } else {
       window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
-    updateMediaSessionPlaybackState(!isPaused)
     runCatching {
       if (isInPictureInPictureMode) {
         pipHelper.updatePictureInPictureParams()
@@ -3708,11 +3692,6 @@ class PlayerActivity :
       }
     }
 
-    updateMediaSessionMetadata(
-      title = fileName,
-      durationMs = (PlaybackSession.getPropertyDouble("duration")?.times(1000))?.toLong() ?: 0L,
-    )
-    updateMediaSessionPlaybackState(isPlaying = true)
     syncBackgroundPlaybackService(updateThumbnail = true)
 
     // Asynchronously fetch better filename from HTTP headers for network streams
@@ -3781,14 +3760,6 @@ class PlayerActivity :
             if (!PlaybackSession.isCurrentGeneration(loadGeneration)) return@withContext
             PlaybackSession.setPropertyString("force-media-title", betterFilename)
             viewModel.setMediaTitle(betterFilename)
-
-            // Update media session
-            val durationMs = (PlaybackSession.getPropertyDouble("duration")?.times(1000))?.toLong() ?: 0L
-            updateMediaSessionMetadata(
-              title = betterFilename,
-              durationMs = durationMs,
-            )
-
             syncBackgroundPlaybackService(updateThumbnail = true)
           }
 
@@ -4724,6 +4695,26 @@ class PlayerActivity :
               .exportForPlayback(cookieSource, AndroidCookieJar.playbackCookieFile(this@PlayerActivity))
               .onFailure { error -> Log.w(TAG, "Failed to prepare playback cookies", error) }
           }
+
+          // Deterministic surface readiness synchronization:
+          // If this is a video media item and we are in active player foreground UI,
+          // wait for the rendering surface to be attached before calling loadfile.
+          // This guarantees that mpv initializes VO, decoders (including direct MediaCodec),
+          // and swapchains with a valid ANativeWindow on first open, eliminating the first-open
+          // black screen race condition entirely.
+          val isAudioOnly = isKnownAudioLaunch(sourceIntent) || PlaybackSession.isAudioOnlyMedia(item)
+          if (!isAudioOnly && !PlaybackSession.state.value.surfaceAttached) {
+            Log.d(TAG, "Waiting for rendering surface before loading media: ${item.title}")
+            val surfaceReady = withTimeoutOrNull(2500L) {
+              PlaybackSession.state.first { it.surfaceAttached }
+            }
+            if (surfaceReady == null) {
+              Log.w(TAG, "Timed out waiting for surface attachment; proceeding with load")
+            } else {
+              Log.d(TAG, "Rendering surface confirmed ready for media load")
+            }
+          }
+
           if (requestedQueueItem == null || isTorrentRequest) PlaybackSession.replaceQueue(listOf(item), 0)
           PlaybackSession.load(item)
         } catch (error: CancellationException) {
@@ -5112,148 +5103,6 @@ class PlayerActivity :
    * Called when finishing the activity to return to normal Android UI.
    */
 
-  // ==================== MediaSession ====================
-
-  /**
-   * Initializes MediaSession for integration with system media controls.
-   * Supports Android Auto, Wear OS, Bluetooth controls, and notification controls.
-   */
-  private fun setupMediaSession() {
-    runCatching {
-      mediaSession =
-        MediaSession(this, TAG).apply {
-          setCallback(
-            object : MediaSession.Callback() {
-              override fun onPlay() {
-                viewModel.unpause()
-                updateMediaSessionPlaybackState(isPlaying = true)
-              }
-
-              override fun onPause() {
-                viewModel.pause()
-                updateMediaSessionPlaybackState(isPlaying = false)
-              }
-
-              override fun onSeekTo(pos: Long) {
-                viewModel.seekTo((pos / 1000).toInt())
-                updateMediaSessionPlaybackState(isPlaying = viewModel.paused == false)
-              }
-
-              override fun onSkipToNext() {
-                playNextQueueItem()
-              }
-
-              override fun onSkipToPrevious() {
-                playPreviousQueueItem()
-              }
-
-              override fun onStop() {
-                if (fileName.isNotBlank()) saveVideoPlaybackState(fileName, immediate = true)
-                torrentStreamingEngine.stopStream()
-                PlaybackSession.stop(clearQueue = false)
-                mediaSession.setPlaybackState(
-                  PlaybackState.Builder().setState(PlaybackState.STATE_STOPPED, 0L, 0f).build(),
-                )
-              }
-            },
-          )
-          isActive = !MediaPlaybackService.isForegroundActive()
-        }
-      playbackStateBuilder = PlaybackState.Builder()
-      mediaSessionInitialized = true
-      updateMediaSessionPlaybackState(isPlaying = PlaybackSession.getPropertyBoolean("pause") == false)
-    }.onFailure { e ->
-      Log.e(TAG, "Failed to initialize MediaSession", e)
-      mediaSessionInitialized = false
-    }
-  }
-
-  /**
-   * Updates MediaSession playback state (playing/paused).
-   *
-   * @param isPlaying true if currently playing, false if paused
-   */
-  private fun updateMediaSessionPlaybackState(isPlaying: Boolean) {
-    if (!mediaSessionInitialized) return
-    if (Looper.myLooper() != Looper.getMainLooper()) {
-      runOnUiThread { updateMediaSessionPlaybackState(isPlaying) }
-      return
-    }
-    runCatching {
-      val phase = PlaybackSession.state.value.phase
-      val state =
-        when (phase) {
-          PlaybackPhase.LOADING, PlaybackPhase.INITIALIZING -> PlaybackState.STATE_BUFFERING
-          PlaybackPhase.IDLE, PlaybackPhase.STOPPING -> PlaybackState.STATE_STOPPED
-          PlaybackPhase.ERROR -> PlaybackState.STATE_ERROR
-          PlaybackPhase.UNINITIALIZED -> PlaybackState.STATE_NONE
-          PlaybackPhase.READY, PlaybackPhase.BACKGROUND ->
-            if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
-        }
-      val positionMs = (viewModel.pos ?: 0) * 1000L
-      var actions = 0L
-      if (state != PlaybackState.STATE_STOPPED && state != PlaybackState.STATE_NONE && state != PlaybackState.STATE_ERROR) {
-        actions = PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or PlaybackState.ACTION_SEEK_TO
-        actions = actions or if (isPlaying) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY
-        if (PlaybackSession.hasPrevious()) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS
-        if (PlaybackSession.hasNext()) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
-      }
-      mediaSession.setPlaybackState(
-        playbackStateBuilder
-          .setActions(actions)
-          .setState(state, positionMs, if (state == PlaybackState.STATE_PLAYING) 1.0f else 0f)
-          .build(),
-      )
-    }.onFailure { e -> Log.e(TAG, "Error updating playback state", e) }
-  }
-
-  /**
-   * Updates MediaSession metadata (title, duration, etc.).
-   *
-   * @param title The media title
-   * @param durationMs The media duration in milliseconds
-   */
-  private fun updateMediaSessionMetadata(
-    title: String,
-    durationMs: Long,
-  ) {
-    if (!mediaSessionInitialized) return
-    if (Looper.myLooper() != Looper.getMainLooper()) {
-      runOnUiThread { updateMediaSessionMetadata(title, durationMs) }
-      return
-    }
-    runCatching {
-      val metadata =
-        MediaMetadata
-          .Builder()
-          .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-          .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs)
-          .build()
-      mediaSession.setMetadata(metadata)
-    }.onFailure { e -> Log.e(TAG, "Error updating metadata", e) }
-  }
-
-  /**
-   * Releases MediaSession resources.
-   * Called during activity cleanup.
-   */
-  private fun releaseMediaSession() {
-    if (!mediaSessionInitialized) return
-    runCatching {
-      mediaSession.isActive = false
-      mediaSession.release()
-    }.onFailure { e -> Log.e(TAG, "Error releasing MediaSession", e) }
-    mediaSessionInitialized = false
-  }
-
-  private fun setActivityMediaSessionActive(active: Boolean) {
-    if (!mediaSessionInitialized || mediaSession.isActive == active) return
-    runCatching {
-      mediaSession.isActive = active
-      if (active) updateMediaSessionPlaybackState(isPlaying = PlaybackSession.getPropertyBoolean("pause") == false)
-    }.onFailure { error -> Log.e(TAG, "Error changing Activity MediaSession ownership", error) }
-  }
-
   // ==================== Background Playback Service ====================
 
   /**
@@ -5270,7 +5119,9 @@ class PlayerActivity :
         serviceBound = true
         Log.d(TAG, "Service connected")
         syncBackgroundPlaybackService(updateThumbnail = true)
-        awaitServiceMediaSessionOwnership()
+        if (pendingBackNavigationBackgroundTransition) {
+          finishIntoBackgroundPlayback()
+        }
       }
 
       override fun onServiceDisconnected(name: ComponentName?) {
@@ -5278,7 +5129,6 @@ class PlayerActivity :
         backgroundHandoffJob?.cancel()
         mediaPlaybackService = null
         serviceBound = false
-        if (!isFinishing && !isDestroyed) setActivityMediaSessionActive(true)
       }
     }
 
@@ -5331,7 +5181,6 @@ class PlayerActivity :
 
     // Prevent starting service multiple times
     if (bindToActivity && serviceBound && mediaPlaybackService?.isForegroundReady() == true) {
-      setActivityMediaSessionActive(false)
       Log.d(TAG, "Service already bound, skipping start")
       return true
     }
@@ -5361,7 +5210,6 @@ class PlayerActivity :
       if (bindToActivity && !serviceBound) {
         if (!bindService(intent, serviceConnection, BIND_AUTO_CREATE)) {
           stopService(intent)
-          setActivityMediaSessionActive(true)
           Log.e(TAG, "Playback service rejected the bind request")
           return false
         }
@@ -5369,10 +5217,8 @@ class PlayerActivity :
       } else {
         Log.d(TAG, "Service start initiated")
       }
-      if (serviceBound) awaitServiceMediaSessionOwnership()
       return true
     } catch (e: Exception) {
-      setActivityMediaSessionActive(true)
       Log.e(TAG, "Error starting/binding service", e)
       return false
     }
@@ -5465,8 +5311,6 @@ class PlayerActivity :
     }
 
     mediaPlaybackService = null
-    MediaPlaybackService.relinquishMediaSessionToActivity()
-    if (!isFinishing && !isDestroyed) setActivityMediaSessionActive(true)
   }
 
   /** Toggles video background playback without changing the audio-player setting. */
@@ -5570,6 +5414,10 @@ class PlayerActivity :
 
   private fun completePendingBackgroundHandoff() {
     if (!pendingBackNavigationBackgroundTransition) return
+    if (serviceBound && mediaPlaybackService?.isForegroundReady() == true) {
+      finishIntoBackgroundPlayback()
+      return
+    }
     awaitServiceMediaSessionOwnership()
   }
 
@@ -5581,7 +5429,6 @@ class PlayerActivity :
           if (isFinishing || isDestroyed) return@launch
           val service = mediaPlaybackService
           if (service != null && service.isForegroundReady()) {
-            setActivityMediaSessionActive(false)
             if (pendingBackNavigationBackgroundTransition) finishIntoBackgroundPlayback()
             return@launch
           }
@@ -5590,7 +5437,6 @@ class PlayerActivity :
 
         val failedBackgroundHandoff = pendingBackNavigationBackgroundTransition
         pendingBackNavigationBackgroundTransition = false
-        setActivityMediaSessionActive(true)
         if (failedBackgroundHandoff) {
           Toast.makeText(this@PlayerActivity, R.string.toast_playback_load_failed, Toast.LENGTH_LONG).show()
         }
@@ -5838,15 +5684,10 @@ class PlayerActivity :
       viewModel.setMediaTitle(fileName)
     }
 
-    // Update media session metadata and save recently played
+    // Update background playback service and save recently played
     lifecycleScope.launch(Dispatchers.IO) {
       kotlinx.coroutines.delay(100) // Wait for MPV to load the file
-      val durationMs = (PlaybackSession.getPropertyDouble("duration")?.times(1000))?.toLong() ?: 0L
       withContext(Dispatchers.Main) {
-        updateMediaSessionMetadata(
-          title = fileName,
-          durationMs = durationMs,
-        )
         syncBackgroundPlaybackService(updateThumbnail = true)
         // Refresh playlist items to update the currently playing indicator
         viewModel.refreshPlaylistItems()

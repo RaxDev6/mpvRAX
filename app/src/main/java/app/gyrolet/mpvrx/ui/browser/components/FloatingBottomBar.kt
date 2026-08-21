@@ -58,6 +58,7 @@ fun BrowserBottomBar(
   onCopyClick: () -> Unit,
   onMoveClick: () -> Unit,
   onDownscaleClick: () -> Unit = {},
+  onVideoToAudioClick: (() -> Unit)? = null,
   onRenameClick: () -> Unit,
   onDeleteClick: () -> Unit,
   onAddToPlaylistClick: () -> Unit,
@@ -65,6 +66,7 @@ fun BrowserBottomBar(
   showCopy: Boolean = true,
   showMove: Boolean = true,
   showDownscale: Boolean = false,
+  showVideoToAudio: Boolean = false,
   showRename: Boolean = true,
   showDelete: Boolean = true,
   showAddToPlaylist: Boolean = true,
@@ -76,6 +78,7 @@ fun BrowserBottomBar(
   var lastShowCopy by remember { mutableStateOf(showCopy) }
   var lastShowMove by remember { mutableStateOf(showMove) }
   var lastShowDownscale by remember { mutableStateOf(showDownscale) }
+  var lastShowVideoToAudio by remember { mutableStateOf(showVideoToAudio) }
   var lastShowRename by remember { mutableStateOf(showRename) }
   var lastShowDelete by remember { mutableStateOf(showDelete) }
   var lastShowAddToPlaylist by remember { mutableStateOf(showAddToPlaylist) }
@@ -84,6 +87,7 @@ fun BrowserBottomBar(
     lastShowCopy = showCopy
     lastShowMove = showMove
     lastShowDownscale = showDownscale
+    lastShowVideoToAudio = showVideoToAudio
     lastShowRename = showRename
     lastShowDelete = showDelete
     lastShowAddToPlaylist = showAddToPlaylist
@@ -92,6 +96,7 @@ fun BrowserBottomBar(
   val effectiveShowCopy = if (isSelectionMode) showCopy else lastShowCopy
   val effectiveShowMove = if (isSelectionMode) showMove else lastShowMove
   val effectiveShowDownscale = if (isSelectionMode) showDownscale else lastShowDownscale
+  val effectiveShowVideoToAudio = if (isSelectionMode) showVideoToAudio else lastShowVideoToAudio
   val effectiveShowRename = if (isSelectionMode) showRename else lastShowRename
   val effectiveShowDelete = if (isSelectionMode) showDelete else lastShowDelete
   val effectiveShowAddToPlaylist = if (isSelectionMode) showAddToPlaylist else lastShowAddToPlaylist
@@ -125,6 +130,7 @@ fun BrowserBottomBar(
           effectiveShowCopy,
           effectiveShowMove,
           effectiveShowDownscale,
+          effectiveShowVideoToAudio,
           effectiveShowRename,
           effectiveShowAddToPlaylist,
           effectiveShowDelete,
@@ -253,6 +259,14 @@ fun BrowserBottomBar(
             onDownscaleClick,
             Icons.RoundedFilled.FitScreen,
             "Compressor",
+            layoutParams.buttonSize,
+            layoutParams.iconSize,
+          )
+          BrowserBottomBarButton(
+            effectiveShowVideoToAudio,
+            onVideoToAudioClick ?: {},
+            Icons.RoundedFilled.Audiotrack,
+            "Video to Audio",
             layoutParams.buttonSize,
             layoutParams.iconSize,
           )

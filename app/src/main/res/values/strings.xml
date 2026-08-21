@@ -700,9 +700,12 @@
   <string name="pref_section_landscape_controls">Landscape Controls</string>
   <string name="pref_section_portrait_controls">Portrait Controls</string>
   <string name="pref_section_seekbar_style">Seekbar Style</string>
-  <string name="seekbar_style_timeline">Timeline + Wave Tail</string>
+  <string name="seekbar_style_timeline">Timeline</string>
   <string name="seekbar_style_normal">Normal</string>
-  <string name="seekbar_style_wavy">Strong Wavy</string>
+  <string name="seekbar_style_standard">Standard</string>
+  <string name="seekbar_style_wavy">Wavy</string>
+  <string name="seekbar_style_thick">Thick</string>
+  <string name="seekbar_style_slim">Slim</string>
   <string name="pref_audio_seekbar_style_title">Seekbar Style</string>
   <string name="pref_audio_seekbar_style_summary">Choose seekbar style for audio player</string>
   <string name="widget_music_player_name">Music Player</string>
@@ -1783,4 +1786,21 @@
   <string name="lyrics_source_embedded">Embedded</string>
   <string name="lyrics_source_online">Online</string>
   <string name="lyrics_source_local">Local (.lrc)</string>
+  <string name="video_to_audio_title">Video → Audio</string>
+  <string name="video_to_audio_extract">Extract Audio</string>
+  <string name="video_to_audio_extracting">Extracting audio…</string>
+  <string name="video_to_audio_remuxing">Extracting audio (Stream Copy)…</string>
+  <string name="video_to_audio_encoding">Extracting audio (Re-encoding)…</string>
+  <string name="video_to_audio_success">Audio extracted successfully</string>
+  <string name="video_to_audio_failed">Failed to extract audio</string>
+  <string name="video_to_audio_no_audio">No audio stream found in this video.</string>
+  <string name="video_to_audio_stream_copy">⚡ Stream Copy (Lossless)</string>
+  <string name="video_to_audio_reencode">🔄 Re-encode</string>
+  <string name="video_to_audio_auto_format">Auto (Stream Copy / Remux)</string>
+  <string name="video_to_audio_select_track">Select Audio Track</string>
+  <string name="video_to_audio_output_format">Output Format</string>
+  <string name="video_to_audio_play">Play</string>
+  <string name="video_to_audio_share">Share</string>
+  <string name="video_to_audio_save_to">Save to</string>
+  <string name="video_to_audio_batch_progress">Extracting %1$d of %2$d</string>
 </resources>

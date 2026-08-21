@@ -192,6 +192,7 @@ data class VideoListScreen(
     val renameDialogOpen = rememberSaveable { mutableStateOf(false) }
     val addToPlaylistDialogOpen = rememberSaveable { mutableStateOf(false) }
     val compressorDialogOpen = rememberSaveable { mutableStateOf(false) }
+    val videoToAudioDialogOpen = rememberSaveable { mutableStateOf(false) }
     var swipeRenameVideo by remember { mutableStateOf<Video?>(null) }
     var swipeDeleteVideo by remember { mutableStateOf<Video?>(null) }
 
@@ -500,10 +501,12 @@ data class VideoListScreen(
               }
             },
             onDownscaleClick = { compressorDialogOpen.value = true },
+            onVideoToAudioClick = { videoToAudioDialogOpen.value = true },
             onRenameClick = { renameDialogOpen.value = true },
             onDeleteClick = { deleteDialogOpen.value = true },
             onAddToPlaylistClick = { addToPlaylistDialogOpen.value = true },
             showDownscale = selectionManager.getSelectedItems().let { items -> items.isNotEmpty() && items.none { it.isAudio } },
+            showVideoToAudio = selectionManager.getSelectedItems().let { items -> items.isNotEmpty() && items.none { it.isAudio } },
             showRename = selectionManager.selectedCount > 0,
             modifier =
               Modifier
@@ -717,6 +720,25 @@ data class VideoListScreen(
         } else {
           LaunchedEffect(Unit) {
             compressorDialogOpen.value = false
+          }
+        }
+      }
+
+      if (videoToAudioDialogOpen.value) {
+        val selectedVideos = selectionManager.getSelectedItems()
+        if (selectedVideos.isNotEmpty() && selectedVideos.none { it.isAudio }) {
+          app.gyrolet.mpvrx.ui.browser.dialogs.VideoToAudioOverlay(
+            isOpen = true,
+            videos = selectedVideos,
+            onDismiss = {
+              videoToAudioDialogOpen.value = false
+              selectionManager.clear()
+              viewModel.refresh()
+            },
+          )
+        } else {
+          LaunchedEffect(Unit) {
+            videoToAudioDialogOpen.value = false
           }
         }
       }

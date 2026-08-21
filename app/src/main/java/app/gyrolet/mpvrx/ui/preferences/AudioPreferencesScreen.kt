@@ -363,7 +363,10 @@ object AudioPreferencesScreen : Screen {
                 val mappedStyle = when (style) {
                   AudioSeekbarStyle.Timeline -> SeekbarStyle.Timeline
                   AudioSeekbarStyle.Normal -> SeekbarStyle.Normal
+                  AudioSeekbarStyle.Standard -> SeekbarStyle.Standard
                   AudioSeekbarStyle.Wavy -> SeekbarStyle.Wavy
+                  AudioSeekbarStyle.Thick -> SeekbarStyle.Thick
+                  AudioSeekbarStyle.Slim -> SeekbarStyle.Slim
                 }
                 ListItem(
                   headlineContent = {
