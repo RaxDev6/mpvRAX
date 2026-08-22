@@ -173,6 +173,25 @@ object AudioPreferencesScreen : Screen {
                 },
               )
 
+              PreferenceDivider()
+              val includeVideoAudios by preferences.includeVideoAudios.collectAsState()
+              SwitchPreference(
+                value = includeVideoAudios,
+                onValueChange = { enabled ->
+                  preferences.includeVideoAudios.set(enabled)
+                  MediaLibraryEvents.notifyChanged()
+                },
+                title = {
+                  Text(stringResource(R.string.pref_include_video_audios_title))
+                },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_include_video_audios_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+
               // Minimum duration is a library filter, not a child setting of "Include audio files".
               // It always applies to the dedicated Music tab, and it also applies to audio shown
               // alongside videos in Files/Folders whenever that separate switch is enabled.

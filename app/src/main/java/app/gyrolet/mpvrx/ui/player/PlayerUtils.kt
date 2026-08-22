@@ -14,6 +14,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
@@ -360,8 +361,15 @@ object AudioPresentationMetadataCache {
               retriever.setDataSource(context, Uri.parse(pathOrUri))
             }
 
+            var art = EmbeddedArtworkResolver.decodeEmbeddedArtwork(cleanPath, retriever)
+            if (art == null && pathOrUri.startsWith("content://") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+              art = runCatching {
+                context.contentResolver.loadThumbnail(Uri.parse(pathOrUri), android.util.Size(512, 512), null)
+              }.getOrNull()
+            }
+
             AudioPresentationMetadata(
-              artwork = EmbeddedArtworkResolver.decodeEmbeddedArtwork(cleanPath, retriever),
+              artwork = art,
               artist =
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                   ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
@@ -369,7 +377,13 @@ object AudioPresentationMetadataCache {
                   ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER),
             )
           } catch (_: Exception) {
-            AudioPresentationMetadata(artwork = null, artist = null)
+            var fallbackArt: Bitmap? = null
+            if (pathOrUri.startsWith("content://") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+              fallbackArt = runCatching {
+                context.contentResolver.loadThumbnail(Uri.parse(pathOrUri), android.util.Size(512, 512), null)
+              }.getOrNull()
+            }
+            AudioPresentationMetadata(artwork = fallbackArt, artist = null)
           } finally {
             runCatching { retriever.release() }
           }

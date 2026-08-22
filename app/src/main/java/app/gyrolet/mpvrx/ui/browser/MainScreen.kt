@@ -92,6 +92,8 @@ import app.gyrolet.mpvrx.ui.browser.playlist.PlaylistScreen
 import app.gyrolet.mpvrx.ui.browser.recentlyplayed.RecentlyPlayedScreen
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.collectAsState
 import app.gyrolet.mpvrx.ui.player.NavigationAnimStyle
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import kotlinx.coroutines.launch
@@ -100,7 +102,7 @@ import org.koin.compose.koinInject
 
 @Serializable
 object MainScreen : Screen {
-  internal enum class MainTab {
+  enum class MainTab {
     HOME,
     MUSIC,
     RECENTS,
@@ -111,6 +113,12 @@ object MainScreen : Screen {
 
   // Use a companion object to store state more persistently
   private var persistentSelectedTab: MainTab = MainTab.HOME
+  private val _tabSelectionTrigger = MutableStateFlow<MainTab?>(null)
+
+  fun selectTab(tab: MainTab) {
+    persistentSelectedTab = tab
+    _tabSelectionTrigger.value = tab
+  }
 
   /**
    * Update selection state and navigation bar visibility
@@ -224,6 +232,16 @@ object MainScreen : Screen {
         }
       }
       selectedTab = tab
+    }
+
+    val triggeredTab by _tabSelectionTrigger.collectAsState()
+    LaunchedEffect(triggeredTab, visibleTabs) {
+      triggeredTab?.let { tab ->
+        if (visibleTabs.contains(tab)) {
+          onTabSelected(tab)
+          _tabSelectionTrigger.value = null
+        }
+      }
     }
 
     val pagerPositionFloatProvider = remember(pagerState) {

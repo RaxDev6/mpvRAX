@@ -136,8 +136,8 @@
   <string name="pref_player_autoplay_after_screen_unlock_summary_disabled">Keep video paused after the screen is unlocked</string>
   <string name="pref_player_show_buffered_range_title">Show buffered range on seek bar</string>
   <string name="pref_player_show_buffered_range_summary">Display the online buffer ahead of the playhead on the seek bar.</string>
-  <string name="pref_player_show_chapter_indicators_title">Show chapter indicators on seek bar</string>
-  <string name="pref_player_show_chapter_indicators_summary">Separate chapters visually along the seek bar.</string>
+  <string name="pref_player_show_chapter_indicators_title">Show chapter markers</string>
+  <string name="pref_player_show_chapter_indicators_summary">Show chapter dots along the seek bar.</string>
   <string name="pref_show_navigation_bar_title">Show navigation bar with controls</string>
   <!-- Gesture Preferences Hardcoded -->
   <string name="pref_double_tap_seek_area_width_title">Double Tap Seek Area Width</string>
@@ -1803,4 +1803,6 @@
   <string name="video_to_audio_share">Share</string>
   <string name="video_to_audio_save_to">Save to</string>
   <string name="video_to_audio_batch_progress">Extracting %1$d of %2$d</string>
+  <string name="pref_include_video_audios_title">Include detected music from video files</string>
+  <string name="pref_include_video_audios_summary">Show videos that contain audio tracks in the Audio library</string>
 </resources>

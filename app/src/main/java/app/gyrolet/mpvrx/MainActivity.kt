@@ -255,6 +255,8 @@ class MainActivity : AppCompatActivity() {
         ),
     )
 
+    handleIntent(intent)
+
     setContent {
       // Set up theme and edge-to-edge display
       val dark by appearancePreferences.darkMode.collectAsState()
@@ -381,6 +383,19 @@ class MainActivity : AppCompatActivity() {
     }
   }
 
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    handleIntent(intent)
+  }
+
+  private fun handleIntent(intent: Intent?) {
+    if (intent == null) return
+    if (intent.getBooleanExtra("open_music_tab", false) || intent.action == ACTION_OPEN_MUSIC) {
+      MainScreen.selectTab(MainScreen.MainTab.MUSIC)
+    }
+  }
+
   override fun onStart() {
     super.onStart()
     pipHelper.updatePictureInPictureParams()
@@ -493,8 +508,9 @@ class MainActivity : AppCompatActivity() {
     appliedEdgeToEdgeDarkMode = isDarkMode
   }
 
-  private companion object {
+  companion object {
     const val SYSTEM_BAR_THEME_SWITCH_PROGRESS = 0.55f
+    const val ACTION_OPEN_MUSIC = "app.gyrolet.mpvrx.action.OPEN_MUSIC"
   }
 
   /**

@@ -235,6 +235,17 @@ class TrackSelector(
           return
         }
       }
+
+      // Priority 4: Fallback to default or first available audio track if none selected yet
+      if (audioTracks.isNotEmpty()) {
+        val fallbackTrack = audioTracks.firstOrNull { it.isDefault } ?: audioTracks.first()
+        if (currentAid == fallbackTrack.id) {
+          Log.d(TAG, "Smart Audio: Absolute fallback (id=${fallbackTrack.id}) [Already Active. Skipping Change.]")
+        } else {
+          Log.d(TAG, "Smart Audio: Absolute fallback (id=${fallbackTrack.id}) [Applied]")
+          setTrackSelectionId("aid", fallbackTrack.id)
+        }
+      }
     } catch (e: Exception) {
       Log.e(TAG, "Audio selection failed", e)
     }

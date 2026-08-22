@@ -18,8 +18,10 @@ object MusicLibraryScanner {
   private const val TAG = "MusicLibraryScanner"
   private val ALBUM_ART_BASE_URI = Uri.parse("content://media/external/audio/albumart")
 
-  suspend fun scanSongs(context: Context): List<MusicSong> = withContext(Dispatchers.IO) {
+  suspend fun scanSongs(context: Context, includeVideoAudios: Boolean = false): List<MusicSong> = withContext(Dispatchers.IO) {
     val songs = mutableListOf<MusicSong>()
+    val seenPaths = mutableSetOf<String>()
+
     val projection = arrayOf(
       MediaStore.Audio.Media._ID,
       MediaStore.Audio.Media.TITLE,
@@ -31,7 +33,8 @@ object MusicLibraryScanner {
       MediaStore.Audio.Media.DATE_ADDED,
       MediaStore.Audio.Media.TRACK,
       MediaStore.Audio.Media.YEAR,
-      MediaStore.Audio.Media.SIZE
+      MediaStore.Audio.Media.SIZE,
+      MediaStore.Audio.Media.MIME_TYPE,
     )
 
     val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.DURATION} > 1000"
@@ -43,7 +46,7 @@ object MusicLibraryScanner {
         projection,
         selection,
         null,
-        sortOrder
+        sortOrder,
       )?.use { cursor ->
         val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
         val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
@@ -56,12 +59,21 @@ object MusicLibraryScanner {
         val trackCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
         val yearCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
         val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+        val mimeCol = cursor.getColumnIndex(MediaStore.Audio.Media.MIME_TYPE)
 
         while (cursor.moveToNext()) {
           val id = cursor.getLong(idCol)
           val path = cursor.getString(dataCol) ?: continue
           val file = File(path)
           if (!file.exists()) continue
+
+          val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol) ?: "" else ""
+          val isVideoFormat = app.gyrolet.mpvrx.utils.storage.FileTypeUtils.isVideoFile(file) || mimeType.startsWith("video/", ignoreCase = true)
+
+          // If includeVideoAudios is OFF, strictly exclude video files from the audio library!
+          if (isVideoFormat && !includeVideoAudios) continue
+
+          if (!seenPaths.add(path.lowercase())) continue
 
           val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: file.nameWithoutExtension
           val artist = cursor.getString(artistCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown Artist"
@@ -90,13 +102,83 @@ object MusicLibraryScanner {
               trackNumber = track,
               year = year,
               albumArtUri = albumArtUri,
-              size = size
-            )
+              size = size,
+            ),
           )
         }
       }
     } catch (e: Exception) {
       Log.e(TAG, "Error scanning songs from MediaStore", e)
+    }
+
+    // If includeVideoAudios is ON, also scan videos from MediaStore.Video.Media with audio tracks
+    if (includeVideoAudios) {
+      try {
+        val videoProjection = arrayOf(
+          MediaStore.Video.Media._ID,
+          MediaStore.Video.Media.TITLE,
+          MediaStore.Video.Media.ARTIST,
+          MediaStore.Video.Media.ALBUM,
+          MediaStore.Video.Media.DURATION,
+          MediaStore.Video.Media.DATA,
+          MediaStore.Video.Media.DATE_ADDED,
+          MediaStore.Video.Media.SIZE,
+        )
+        context.contentResolver.query(
+          MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+          videoProjection,
+          "${MediaStore.Video.Media.DURATION} > 1000",
+          null,
+          "${MediaStore.Video.Media.TITLE} ASC",
+        )?.use { cursor ->
+          val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+          val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.TITLE)
+          val artistCol = cursor.getColumnIndex(MediaStore.Video.Media.ARTIST)
+          val albumCol = cursor.getColumnIndex(MediaStore.Video.Media.ALBUM)
+          val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+          val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATA)
+          val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+          val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+
+          while (cursor.moveToNext()) {
+            val id = cursor.getLong(idCol)
+            val path = cursor.getString(dataCol) ?: continue
+            val file = File(path)
+            if (!file.exists()) continue
+
+            if (!seenPaths.add(path.lowercase())) continue
+
+            val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: file.nameWithoutExtension
+            val artist = if (artistCol >= 0) cursor.getString(artistCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Video Audio" else "Video Audio"
+            val album = if (albumCol >= 0) cursor.getString(albumCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Videos" else "Videos"
+            val duration = cursor.getLong(durationCol)
+            val dateAdded = cursor.getLong(dateAddedCol)
+            val size = cursor.getLong(sizeCol)
+
+            val contentUri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+
+            songs.add(
+              MusicSong(
+                id = -id,
+                title = title,
+                artist = artist,
+                album = album,
+                albumId = 0L,
+                durationMs = duration,
+                path = path,
+                uri = contentUri,
+                dateAdded = dateAdded,
+                trackNumber = 0,
+                year = 0,
+                albumArtUri = null,
+                size = size,
+              ),
+            )
+          }
+        }
+      } catch (e: Exception) {
+        Log.e(TAG, "Error scanning video-backed audio from MediaStore", e)
+      }
     }
 
     songs

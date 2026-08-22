@@ -95,12 +95,21 @@ class MusicLibraryViewModel : ViewModel(), KoinComponent {
     viewModelScope.launch {
       combine(
         browserPreferences.minimumAudioDurationSeconds.changes(),
-        foldersPreferences.blacklistedAudioFolders.changes()
+        foldersPreferences.blacklistedAudioFolders.changes(),
       ) { minimumSeconds, blacklist ->
         Pair(minimumSeconds, blacklist)
       }
         .distinctUntilChanged()
         .collect { (minimumSeconds, blacklist) -> applyFilters(minimumSeconds, blacklist) }
+    }
+
+    viewModelScope.launch {
+      audioPreferences.includeVideoAudios.changes()
+        .distinctUntilChanged()
+        .collect { includeVideoAudios ->
+          val appCtx = getKoin().get<Context>()
+          refreshLibrary(appCtx)
+        }
     }
   }
 
@@ -165,10 +174,10 @@ class MusicLibraryViewModel : ViewModel(), KoinComponent {
   suspend fun refreshLibrary(context: Context) {
     _isLoading.value = true
     try {
-      _allSongs.value = MusicLibraryScanner.scanSongs(context)
+      _allSongs.value = MusicLibraryScanner.scanSongs(context, audioPreferences.includeVideoAudios.get())
       applyFilters(
         browserPreferences.minimumAudioDurationSeconds.get(),
-        foldersPreferences.blacklistedAudioFolders.get()
+        foldersPreferences.blacklistedAudioFolders.get(),
       )
     } catch (e: Exception) {
       e.printStackTrace()

@@ -33,6 +33,7 @@ class AudioPreferences(
   val audioOrientation = preferenceStore.getEnum("audio_player_orientation", AudioPlayerOrientation.Auto)
   val audioAmbientMode = preferenceStore.getBoolean("audio_ambient_mode", true)
   val audioSeekbarStyle = preferenceStore.getEnum("audio_seekbar_style", AudioSeekbarStyle.Timeline)
+  val includeVideoAudios = preferenceStore.getBoolean("include_video_audios", false)
   val enabledMusicTabs = preferenceStore.getStringSet(
     "enabled_music_tabs",
     setOf("SONGS", "ALBUMS", "ARTISTS", "PLAYLISTS", "FOLDERS"),

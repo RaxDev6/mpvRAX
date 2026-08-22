@@ -115,21 +115,26 @@ class MusicAppWidgetProvider : AppWidgetProvider() {
       val rawArtist = PlaybackSession.propString["metadata/artist"].value
         ?: PlaybackSession.getPropertyString("metadata/artist")
         ?: PlaybackSession.propString["metadata/by-key/Artist"].value
-      val currentPath = PlaybackSession.propString["path"].value
-        ?: PlaybackSession.getPropertyString("path")
-
       val sessionState = PlaybackSession.state.value
       val currentItem = sessionState.currentItem ?: PlaybackSession.queue.value.currentItem
+      val currentPath = PlaybackSession.propString["path"].value
+        ?: PlaybackSession.getPropertyString("path")
+        ?: currentItem?.playableUri
+        ?: currentItem?.originalUri
+
       val isServiceActive = MediaPlaybackService.isRunning()
       val hasTrack = !currentPath.isNullOrBlank() || currentItem != null || isServiceActive
 
       val presentation = AudioPresentationMetadataCache.peek(currentPath)
+        ?: AudioPresentationMetadataCache.peek(currentItem?.playableUri)
+        ?: AudioPresentationMetadataCache.peek(currentItem?.originalUri)
       val rawArtwork = MediaPlaybackService.thumbnail?.takeIf { !it.isRecycled } ?: presentation?.artwork?.takeIf { !it.isRecycled }
 
       // Asynchronous background artwork resolution if not yet cached
-      if (rawArtwork == null && config.showArtwork && !currentPath.isNullOrBlank() && currentPath != lastAsyncArtPath) {
-        lastAsyncArtPath = currentPath
-        val targetPath = currentPath
+      val artLookupKey = currentPath ?: currentItem?.playableUri ?: currentItem?.originalUri
+      if (rawArtwork == null && config.showArtwork && !artLookupKey.isNullOrBlank() && artLookupKey != lastAsyncArtPath) {
+        lastAsyncArtPath = artLookupKey
+        val targetPath = artLookupKey
         widgetScope.launch {
           val resolved = AudioPresentationMetadataCache.resolve(context, targetPath)
           if (resolved.artwork != null) {
@@ -206,7 +211,7 @@ class MusicAppWidgetProvider : AppWidgetProvider() {
         PendingIntent.FLAG_UPDATE_CURRENT
       }
 
-      // App / Player Launch Intent
+      // App / Player Launch Intent (Always opens Audio section or Player directly)
       val contentIntent = if (hasTrack) {
         Intent(context, PlayerActivity::class.java).apply {
           action = MediaPlaybackService.ACTION_OPEN_PLAYER
@@ -214,6 +219,7 @@ class MusicAppWidgetProvider : AppWidgetProvider() {
           putExtra("media_library_audio", true)
           putExtra("internal_launch", true)
           putExtra("launch_source", "widget")
+          putExtra("open_audio_player", true)
           currentItem?.let { item ->
             runCatching { Uri.parse(item.originalUri) }.getOrNull()?.let { putExtra("uri", it) }
             putExtra("title", item.title)
@@ -223,9 +229,9 @@ class MusicAppWidgetProvider : AppWidgetProvider() {
         }
       } else {
         Intent(context, MainActivity::class.java).apply {
-          action = Intent.ACTION_MAIN
-          addCategory(Intent.CATEGORY_LAUNCHER)
-          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+          action = MainActivity.ACTION_OPEN_MUSIC
+          putExtra("open_music_tab", true)
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
       }
       val contentPendingIntent = PendingIntent.getActivity(context, REQUEST_CODE_CONTENT, contentIntent, pendingFlag)
@@ -322,16 +328,14 @@ class MusicAppWidgetProvider : AppWidgetProvider() {
             }
           }
 
-          // Previous / Next Buttons
-          if (layoutId != R.layout.widget_music_player_small) {
-            val prevNextVisibility = if (config.showPrevNext) View.VISIBLE else View.GONE
-            views.setViewVisibility(R.id.widget_btn_previous, prevNextVisibility)
-            views.setViewVisibility(R.id.widget_btn_next, prevNextVisibility)
-            views.setInt(R.id.widget_btn_previous, "setColorFilter", textColor)
-            views.setInt(R.id.widget_btn_next, "setColorFilter", textColor)
-            views.setOnClickPendingIntent(R.id.widget_btn_previous, prevPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_btn_next, nextPendingIntent)
-          }
+          // Previous / Next Buttons (for small, medium, and large layouts)
+          val prevNextVisibility = if (config.showPrevNext) View.VISIBLE else View.GONE
+          views.setViewVisibility(R.id.widget_btn_previous, prevNextVisibility)
+          views.setViewVisibility(R.id.widget_btn_next, prevNextVisibility)
+          views.setInt(R.id.widget_btn_previous, "setColorFilter", textColor)
+          views.setInt(R.id.widget_btn_next, "setColorFilter", textColor)
+          views.setOnClickPendingIntent(R.id.widget_btn_previous, prevPendingIntent)
+          views.setOnClickPendingIntent(R.id.widget_btn_next, nextPendingIntent)
         }
 
         // Play / Pause Icon & Styling
@@ -341,7 +345,7 @@ class MusicAppWidgetProvider : AppWidgetProvider() {
         views.setInt(R.id.widget_btn_play_pause, "setColorFilter", onAccentColor)
         views.setOnClickPendingIntent(R.id.widget_btn_play_pause, playPausePendingIntent)
 
-        // Content Area Click Listeners (to open player reliably anywhere tapped)
+        // Content Area Click Listeners (to open audio section or player reliably anywhere tapped)
         views.setOnClickPendingIntent(R.id.widget_root, contentPendingIntent)
         views.setOnClickPendingIntent(R.id.widget_bg_image, contentPendingIntent)
         views.setOnClickPendingIntent(R.id.widget_album_art, contentPendingIntent)

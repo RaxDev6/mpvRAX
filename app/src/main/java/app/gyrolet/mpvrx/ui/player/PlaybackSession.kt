@@ -528,7 +528,7 @@ object PlaybackSession : MPVLib.EventObserver {
       // Keep replacement/startup audio muted until mpv has restarted cleanly. FILE_LOADED can be
       // followed by saved-position and audio-track restoration; without this guard tiny fragments
       // from the pre-restore timeline can reach AudioTrack and sound like a glitch/warble.
-      beginPlaybackTransitionAudioGuardLocked()
+      beginPlaybackTransitionAudioGuardLocked(isNewMediaLoad = true)
 
       val generation = _state.value.generation + 1L
       pendingGenerations.addLast(generation)
@@ -550,11 +550,11 @@ object PlaybackSession : MPVLib.EventObserver {
 
 
 
-      // Ensure video track selection is auto by default for video files so mpv initializes the
-      // video decoder and decodes the first frame immediately during file loading, eliminating
-      // any first-open black screen or secondary track re-selection delay.
+      // Ensure both video and audio track selection is auto by default for media files so mpv initializes the
+      // video & audio decoders and decodes the first frame and audio track immediately during file loading,
+      // eliminating any first-open black screen, audio delay, or secondary track re-selection race.
       val isAudioOnly = isAudioOnlyMedia(resolvedItem)
-      val loadOptions = if (isAudioOnly) "pause=yes" else "pause=yes,vid=auto"
+      val loadOptions = if (isAudioOnly) "pause=yes,aid=auto" else "pause=yes,vid=auto,aid=auto"
       MPVLib.command("loadfile", playableUri, "replace", "-1", loadOptions)
       propBoolean.emit("pause", false)
       generation
@@ -863,6 +863,7 @@ object PlaybackSession : MPVLib.EventObserver {
               }
               propBoolean.emit("pause", desiredPaused)
               restoreSuspendedVideoTrackLocked()
+              schedulePlaybackTransitionAudioGuardRestoreLocked(PLAYBACK_TRANSITION_AUDIO_RESTORE_DELAY_MS)
               true
             }
           }
@@ -949,8 +950,12 @@ object PlaybackSession : MPVLib.EventObserver {
    * which guarantees that an Android AudioTrack cannot drain a stale tail after quit and that the
    * first audible samples of a new file are from its settled timeline/track state.
    */
-  private fun beginPlaybackTransitionAudioGuardLocked() {
-    if (playbackTransitionAudioGuardPreviousMute == null) {
+  private fun beginPlaybackTransitionAudioGuardLocked(isNewMediaLoad: Boolean = false) {
+    if (isNewMediaLoad) {
+      // For a new media load, start unmuted by default unless the user explicitly toggled mute.
+      // We must NEVER inherit a previous teardown mute state (mute=true) as the target restore value.
+      playbackTransitionAudioGuardPreviousMute = false
+    } else if (playbackTransitionAudioGuardPreviousMute == null) {
       playbackTransitionAudioGuardPreviousMute = MPVLib.getPropertyBoolean("mute") ?: false
     }
     runCatching { MPVLib.setPropertyBoolean("mute", true) }
@@ -975,8 +980,9 @@ object PlaybackSession : MPVLib.EventObserver {
     val previousMute = playbackTransitionAudioGuardPreviousMute
     playbackTransitionAudioGuardPreviousMute = null
     playbackTransitionAudioGuardToken++
-    if (restoreMute && initialized && previousMute != null) {
-      runCatching { MPVLib.setPropertyBoolean("mute", previousMute) }
+    if (restoreMute && initialized) {
+      val targetMute = previousMute ?: false
+      runCatching { MPVLib.setPropertyBoolean("mute", targetMute) }
     }
   }
 

@@ -748,19 +748,17 @@ private fun NormalSeekbar(
       )
     }
 
-    // Chapter separators
+    // Chapter markers (small circular white dots)
     if (chapters.isNotEmpty() && duration > 0f) {
-      val chapterTickHeight = 8.dp.toPx()
+      val dotRadius = 2.25.dp.toPx()
       chapters.forEach { chapter ->
         val frac = (chapter.start / duration).coerceIn(0f, 1f)
         val chapX = frac * totalWidth
-        if (chapX > 2f && chapX < totalWidth - 2f) {
-          drawLine(
-            color = surfaceColor,
-            start = Offset(chapX, centerY - chapterTickHeight / 2f),
-            end = Offset(chapX, centerY + chapterTickHeight / 2f),
-            strokeWidth = 2.dp.toPx(),
-            cap = StrokeCap.Round,
+        if (chapX > dotRadius && chapX < totalWidth - dotRadius) {
+          drawCircle(
+            color = Color.White,
+            radius = dotRadius,
+            center = Offset(chapX, centerY),
           )
         }
       }
@@ -997,19 +995,17 @@ private fun WavySeekbarTrack(
       )
     }
 
-    // 4. Chapter separators
+    // 4. Chapter markers (small circular white dots)
     if (chapters.isNotEmpty() && duration > 0f) {
-      val chapterTickHeight = 10.dp.toPx()
+      val dotRadius = 2.25.dp.toPx()
       chapters.forEach { chapter ->
         val frac = (chapter.start / duration).coerceIn(0f, 1f)
         val chapX = frac * totalWidth
-        if (chapX > 2f && chapX < totalWidth - 2f) {
-          drawLine(
-            color = surfaceColor,
-            start = Offset(chapX, centerY - chapterTickHeight / 2f),
-            end = Offset(chapX, centerY + chapterTickHeight / 2f),
-            strokeWidth = 2.dp.toPx(),
-            cap = StrokeCap.Round,
+        if (chapX > dotRadius && chapX < totalWidth - dotRadius) {
+          drawCircle(
+            color = Color.White,
+            radius = dotRadius,
+            center = Offset(chapX, centerY),
           )
         }
       }
