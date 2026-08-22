@@ -51,7 +51,7 @@
 
 <p align="center">
   <img src="images/seekbar.jpg" width="240" alt="Seekbar Styles">
-  <img src="images/aspect ratio.jpg" width="240" alt="Aspect Ratio">
+  <img src="images/aspect-ratio.jpg" width="240" alt="Aspect Ratio">
   <img src="images/about.jpg" width="240" alt="About Screen">
 </p>
 
