@@ -79,8 +79,6 @@ mpvRax provides multiple options to customize your playback experience, includin
 
 ## 📥 Download
 
-## 📥 Download
-
 <p>
   <a href="https://github.com/RaxDev6/mpvRax/releases">
     <img src="https://img.shields.io/badge/DOWNLOAD-gray?style=for-the-badge&logo=github&logoColor=white" alt="Download">
