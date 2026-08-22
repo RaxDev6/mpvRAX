@@ -1307,13 +1307,12 @@ Bitte starten Sie die App neu, damit alle Änderungen wirksam werden.</string>
   <string name="ui_pan_zoom">Verschieben &amp; Zoomen</string>
   <string name="ui_decrease_zoom">Verkleinern</string>
   <string name="ui_increase_zoom">Vergrößern</string>
-  <string name="ui_by_ritesh_pandit">Von Ritesh Pandit</string>
+  <string name="ui_by_ritesh_pandit">Von Shreyas Rakshe</string>
   <string name="ui_github">GitHub</string>
   <string name="ui_device_info">Geräteinformationen</string>
   <string name="ui_buy_me_a_coffee">Spendiere mir einen Kaffee</string>
-  <string name="ui_if_you_enjoy_mpvrx_consider_supporting_its_development_every_bit">Wenn Ihnen mpvRx gefällt, unterstützen Sie die Entwicklung. Jeder Beitrag hilft!</string>
+  <string name="ui_if_you_enjoy_mpvrx_consider_supporting_its_development_every_bit">Wenn Ihnen mpvRAX gefällt, unterstützen Sie die Entwicklung. Jeder Beitrag hilft!</string>
   <string name="ui_upi_id">UPI-ID</string>
-  <string name="ui_panditritesh2001_okhdfcbank">panditritesh2001@okhdfcbank</string>
   <string name="ui_send_love">Unterstützung senden</string>
   <string name="ui_auto_check_for_updates">Automatisch nach Updates suchen</string>
   <string name="ui_check_on_startup">Beim Start prüfen</string>
@@ -1515,8 +1514,8 @@ Bitte starten Sie die App neu, damit alle Änderungen wirksam werden.</string>
   <string name="syncplay_connecting">Verbindung wird hergestellt…</string>
   <string name="syncplay_player_status">Syncplay: %1$s (%2$d Benutzer)</string>
   <!-- Additional synchronized strings -->
-  <string name="app_name">mpvRax</string>
-  <string name="github_repo_url">https://github.com/Riteshp2001/mpvRx</string>
+  <string name="app_name">mpvRAX</string>
+  <string name="github_repo_url">https://github.com/RaxDev6/mpvRax</string>
   <string name="hdr_mode_bt2020">BT.2020</string>
   <string name="hdr_mode_bt2100_hlg">BT.2100 HLG</string>
   <string name="hdr_mode_bt2100_pq">BT.2100 PQ</string>

@@ -1307,13 +1307,12 @@
   <string name="ui_pan_zoom">平移与缩放</string>
   <string name="ui_decrease_zoom">缩小</string>
   <string name="ui_increase_zoom">放大</string>
-  <string name="ui_by_ritesh_pandit">作者：Ritesh Pandit</string>
+  <string name="ui_by_ritesh_pandit">作者：Shreyas Rakshe</string>
   <string name="ui_github">GitHub</string>
   <string name="ui_device_info">设备信息</string>
   <string name="ui_buy_me_a_coffee">请我喝咖啡</string>
-  <string name="ui_if_you_enjoy_mpvrx_consider_supporting_its_development_every_bit">如果您喜欢 mpvRx，请考虑支持其开发。每一份支持都有帮助！</string>
+  <string name="ui_if_you_enjoy_mpvrx_consider_supporting_its_development_every_bit">如果您喜欢 mpvRAX，请考虑支持其开发。每一份支持都有帮助！</string>
   <string name="ui_upi_id">UPI ID</string>
-  <string name="ui_panditritesh2001_okhdfcbank">panditritesh2001@okhdfcbank</string>
   <string name="ui_send_love">送出支持</string>
   <string name="ui_auto_check_for_updates">自动检查更新</string>
   <string name="ui_check_on_startup">启动时检查</string>
@@ -1515,8 +1514,8 @@
   <string name="syncplay_connecting">正在连接…</string>
   <string name="syncplay_player_status">Syncplay：%1$s（%2$d 位用户）</string>
   <!-- Additional synchronized strings -->
-  <string name="app_name">mpvRax</string>
-  <string name="github_repo_url">https://github.com/Riteshp2001/mpvRx</string>
+  <string name="app_name">mpvRAX</string>
+  <string name="github_repo_url">https://github.com/RaxDev6/mpvRax</string>
   <string name="hdr_mode_bt2020">BT.2020</string>
   <string name="hdr_mode_bt2100_hlg">BT.2100 HLG</string>
   <string name="hdr_mode_bt2100_pq">BT.2100 PQ</string>

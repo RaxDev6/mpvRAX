@@ -63,8 +63,8 @@ android {
     applicationId = "app.mpvrax.player"
     minSdk = 26
     targetSdk = 36
-    versionCode = 210
-    versionName = "2.1.0"
+    versionCode = 100
+    versionName = "1.0.0"
 
     vectorDrawables {
       useSupportLibrary = true
@@ -151,7 +151,7 @@ android {
     }
 
     named("debug") {
-      resValue("string", "app_name", "mpvRax")
+      resValue("string", "app_name", "mpvRAX")
     }
   }
 

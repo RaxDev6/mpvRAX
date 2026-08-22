@@ -1307,13 +1307,12 @@
   <string name="ui_pan_zoom">Панорамирование и масштаб</string>
   <string name="ui_decrease_zoom">Уменьшить масштаб</string>
   <string name="ui_increase_zoom">Увеличить масштаб</string>
-  <string name="ui_by_ritesh_pandit">Автор: Ritesh Pandit</string>
+  <string name="ui_by_ritesh_pandit">Автор: Shreyas Rakshe</string>
   <string name="ui_github">GitHub</string>
   <string name="ui_device_info">Информация об устройстве</string>
   <string name="ui_buy_me_a_coffee">Угостить кофе</string>
-  <string name="ui_if_you_enjoy_mpvrx_consider_supporting_its_development_every_bit">Если вам нравится mpvRx, поддержите его разработку. Важна любая помощь!</string>
+  <string name="ui_if_you_enjoy_mpvrx_consider_supporting_its_development_every_bit">Если вам нравится mpvRAX, поддержиte его разработку. Важна любая помощь!</string>
   <string name="ui_upi_id">Идентификатор UPI</string>
-  <string name="ui_panditritesh2001_okhdfcbank">panditritesh2001@okhdfcbank</string>
   <string name="ui_send_love">Поддержать</string>
   <string name="ui_auto_check_for_updates">Автоматически проверять обновления</string>
   <string name="ui_check_on_startup">Проверять при запуске</string>
@@ -1515,8 +1514,8 @@
   <string name="syncplay_connecting">Подключение…</string>
   <string name="syncplay_player_status">Syncplay: %1$s (%2$d пользователей)</string>
   <!-- Additional synchronized strings -->
-  <string name="app_name">mpvRax</string>
-  <string name="github_repo_url">https://github.com/Riteshp2001/mpvRx</string>
+  <string name="app_name">mpvRAX</string>
+  <string name="github_repo_url">https://github.com/RaxDev6/mpvRax</string>
   <string name="hdr_mode_bt2020">BT.2020</string>
   <string name="hdr_mode_bt2100_hlg">BT.2100 HLG</string>
   <string name="hdr_mode_bt2100_pq">BT.2100 PQ</string>

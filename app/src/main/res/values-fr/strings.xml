@@ -1307,13 +1307,12 @@ Veuillez redémarrer l’application pour appliquer toutes les modifications.</s
   <string name="ui_pan_zoom">Panoramique et zoom</string>
   <string name="ui_decrease_zoom">Réduire le zoom</string>
   <string name="ui_increase_zoom">Augmenter le zoom</string>
-  <string name="ui_by_ritesh_pandit">Par Ritesh Pandit</string>
+  <string name="ui_by_ritesh_pandit">Par Shreyas Rakshe</string>
   <string name="ui_github">GitHub</string>
   <string name="ui_device_info">Informations sur l’appareil</string>
   <string name="ui_buy_me_a_coffee">Offrez-moi un café</string>
-  <string name="ui_if_you_enjoy_mpvrx_consider_supporting_its_development_every_bit">Si vous appréciez mpvRx, pensez à soutenir son développement. Chaque contribution compte !</string>
+  <string name="ui_if_you_enjoy_mpvrx_consider_supporting_its_development_every_bit">Si vous appréciez mpvRAX, pensez à soutenir son développement. Chaque contribution compte !</string>
   <string name="ui_upi_id">Identifiant UPI</string>
-  <string name="ui_panditritesh2001_okhdfcbank">panditritesh2001@okhdfcbank</string>
   <string name="ui_send_love">Envoyer votre soutien</string>
   <string name="ui_auto_check_for_updates">Rechercher automatiquement les mises à jour</string>
   <string name="ui_check_on_startup">Vérifier au démarrage</string>
@@ -1515,8 +1514,8 @@ Veuillez redémarrer l’application pour appliquer toutes les modifications.</s
   <string name="syncplay_connecting">Connexion…</string>
   <string name="syncplay_player_status">Syncplay : %1$s (%2$d utilisateurs)</string>
   <!-- Additional synchronized strings -->
-  <string name="app_name">mpvRax</string>
-  <string name="github_repo_url">https://github.com/Riteshp2001/mpvRx</string>
+  <string name="app_name">mpvRAX</string>
+  <string name="github_repo_url">https://github.com/RaxDev6/mpvRax</string>
   <string name="hdr_mode_bt2020">BT.2020</string>
   <string name="hdr_mode_bt2100_hlg">BT.2100 HLG</string>
   <string name="hdr_mode_bt2100_pq">BT.2100 PQ</string>

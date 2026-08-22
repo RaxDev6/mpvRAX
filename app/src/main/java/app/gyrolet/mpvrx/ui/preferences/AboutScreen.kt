@@ -399,98 +399,12 @@ object AboutScreen : Screen {
               color = cs.onSurfaceVariant,
             )
             Spacer(Modifier.height(14.dp))
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = cs.primaryContainer.copy(alpha = 0.4f),
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Row(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                      SafeClipboard.copyPlainText(
-                        context = context,
-                        label = "mpvrx_upi_id",
-                        text = "panditritesh2001@okhdfcbank",
-                        showToast = false,
-                      )
-                      Toast
-                        .makeText(
-                          context,
-                          context.getString(app.gyrolet.mpvrx.R.string.ui_upi_id_copied),
-                          Toast.LENGTH_SHORT,
-                        ).show()
-                    }.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    text =
-                      androidx.compose.ui.res
-                        .stringResource(app.gyrolet.mpvrx.R.string.ui_upi_id),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.outline,
-                  )
-                  Spacer(Modifier.height(2.dp))
-                  Text(
-                    text =
-                      androidx.compose.ui.res.stringResource(
-                        app.gyrolet.mpvrx.R.string.ui_panditritesh2001_okhdfcbank,
-                      ),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
-                  )
-                }
-                Icon(
-                  imageVector = Icons.RoundedFilled.ContentCopy,
-                  contentDescription =
-                    androidx.compose.ui.res.stringResource(
-                      app.gyrolet.mpvrx.R.string.ui_copy_upi_id,
-                    ),
-                  modifier = Modifier.size(20.dp),
-                  tint = cs.primary,
-                )
-              }
-            }
-            Spacer(Modifier.height(12.dp))
-            Button(
-              onClick = {
-                try {
-                  val upiIntent =
-                    Intent(
-                      Intent.ACTION_VIEW,
-                      "upi://pay?pa=panditritesh2001@okhdfcbank&pn=Ritesh%20Pandit&cu=INR".toUri(),
-                    )
-                  context.startActivity(upiIntent)
-                } catch (_: Exception) {
-                  Toast
-                    .makeText(
-                      context,
-                      context.getString(app.gyrolet.mpvrx.R.string.ui_no_upi_app_found),
-                      Toast.LENGTH_SHORT,
-                    ).show()
-                }
-              },
-              modifier = Modifier.fillMaxWidth().height(50.dp),
-              shape = RoundedCornerShape(12.dp),
-              colors =
-                ButtonDefaults.buttonColors(
-                  containerColor = cs.error,
-                  contentColor = cs.onError,
-                ),
-              elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-            ) {
-              Icon(Icons.RoundedFilled.MonetizationOn, null, modifier = Modifier.size(18.dp))
-              Spacer(Modifier.width(8.dp))
-              Text(
-                androidx.compose.ui.res
-                  .stringResource(app.gyrolet.mpvrx.R.string.ui_send_love),
-                fontWeight = FontWeight.SemiBold,
-              )
-            }
+            Text(
+              text = "Support options will be available in a future update.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = cs.outline,
+              fontWeight = FontWeight.Medium
+            )
           }
         }
 
@@ -755,27 +669,51 @@ object LibrariesScreen : Screen {
               modifier = Modifier.padding(16.dp),
               verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Text(
-                text = library.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = library.name,
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier.weight(1f),
+                )
+                Text(
+                  text = "v${library.version}",
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.SemiBold,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+              }
               Text(
                 text = library.artifact,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.outline,
               )
               Text(
                 text = stringResource(library.descriptionRes),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-              Text(
-                text = library.license,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.secondary,
-              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = library.license,
+                  style = MaterialTheme.typography.labelMedium,
+                  color = MaterialTheme.colorScheme.secondary,
+                )
+                Text(
+                  text = library.copyright,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.outline,
+                )
+              }
             }
           }
         }
@@ -790,6 +728,8 @@ private data class OpenSourceLibrary(
   @StringRes val descriptionRes: Int,
   val license: String,
   val url: String,
+  val version: String,
+  val copyright: String,
 )
 
 private val OPEN_SOURCE_LIBRARIES =
@@ -800,6 +740,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_jetpack_compose_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/compose",
+      version = "2026.05.00",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "Material 3",
@@ -807,6 +749,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_material_3_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/compose-material3",
+      version = "1.5.0-alpha19",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "Navigation 3",
@@ -814,6 +758,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_navigation_3_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/navigation3",
+      version = "1.1.1",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "Koin",
@@ -821,6 +767,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_koin_description,
       license = "Apache-2.0",
       url = "https://insert-koin.io/",
+      version = "4.2.1",
+      copyright = "Copyright Arnaud Giuliani and Koin Contributors",
     ),
     OpenSourceLibrary(
       name = "Room",
@@ -828,6 +776,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_room_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/room",
+      version = "2.8.4",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "OkHttp",
@@ -835,6 +785,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_okhttp_description,
       license = "Apache-2.0",
       url = "https://square.github.io/okhttp/",
+      version = "5.3.2",
+      copyright = "Copyright 2019 Square, Inc.",
     ),
     OpenSourceLibrary(
       name = "kotlinx.serialization",
@@ -842,6 +794,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_kotlinx_serialization_description,
       license = "Apache-2.0",
       url = "https://github.com/Kotlin/kotlinx.serialization",
+      version = "1.11.0",
+      copyright = "Copyright JetBrains s.r.o.",
     ),
     OpenSourceLibrary(
       name = "Accompanist Permissions",
@@ -849,6 +803,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_accompanist_permissions_description,
       license = "Apache-2.0",
       url = "https://github.com/google/accompanist",
+      version = "0.37.3",
+      copyright = "Copyright Google LLC",
     ),
     OpenSourceLibrary(
       name = "MediaInfo Android",
@@ -856,6 +812,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_mediainfo_android_description,
       license = "Open source",
       url = "https://github.com/marlboro-advance/mediainfoAndroid",
+      version = "1.0.0-fix",
+      copyright = "Copyright Marlboro Advance",
     ),
     OpenSourceLibrary(
       name = "SMBJ",
@@ -863,6 +821,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_smbj_description,
       license = "Apache-2.0",
       url = "https://github.com/hierynomus/smbj",
+      version = "0.14.0",
+      copyright = "Copyright Jeroen van Erp",
     ),
     OpenSourceLibrary(
       name = "Commons Net",
@@ -870,6 +830,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_commons_net_description,
       license = "Apache-2.0",
       url = "https://commons.apache.org/proper/commons-net/",
+      version = "3.13.0",
+      copyright = "Copyright The Apache Software Foundation",
     ),
     OpenSourceLibrary(
       name = "Sardine Android",
@@ -877,6 +839,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_sardine_android_description,
       license = "Apache-2.0",
       url = "https://github.com/thegrizzlylabs/sardine-android",
+      version = "0.9",
+      copyright = "Copyright The Grizzly Labs",
     ),
     OpenSourceLibrary(
       name = "NanoHTTPD",
@@ -884,6 +848,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_nanohttpd_description,
       license = "BSD-3-Clause",
       url = "https://github.com/NanoHttpd/nanohttpd",
+      version = "2.3.1",
+      copyright = "Copyright Paul S. Hawke, Jarno Elonen",
     ),
     OpenSourceLibrary(
       name = "FSAF",
@@ -891,6 +857,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_fsaf_description,
       license = "Apache-2.0",
       url = "https://github.com/K1rakishou/Fuck-Storage-Access-Framework",
+      version = "1.1.3",
+      copyright = "Copyright K1rakishou",
     ),
     OpenSourceLibrary(
       name = "TrueType Parser",
@@ -898,6 +866,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_truetype_parser_description,
       license = "Apache-2.0",
       url = "https://github.com/yubyf/truetypeparser",
+      version = "2.1.4",
+      copyright = "Copyright yubyf",
     ),
     OpenSourceLibrary(
       name = "Compose Preference",
@@ -905,6 +875,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_compose_preference_description,
       license = "Apache-2.0",
       url = "https://github.com/zhanghai/ComposePreference",
+      version = "2.2.0",
+      copyright = "Copyright Zhang Hai",
     ),
     OpenSourceLibrary(
       name = "LazyColumnScrollbar",
@@ -912,6 +884,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_lazycolumnscrollbar_description,
       license = "Apache-2.0",
       url = "https://github.com/Nanihadesuka/LazyColumnScrollbar",
+      version = "2.2.0",
+      copyright = "Copyright nanihadesuka",
     ),
     OpenSourceLibrary(
       name = "Reorderable",
@@ -919,6 +893,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_reorderable_description,
       license = "Apache-2.0",
       url = "https://github.com/Calvin-LL/Reorderable",
+      version = "3.1.0",
+      copyright = "Copyright Calvin Liang",
     ),
     OpenSourceLibrary(
       name = "Seeker",
@@ -926,6 +902,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_seeker_description,
       license = "Apache-2.0",
       url = "https://github.com/abdallahmehiz/seeker",
+      version = "2.0.1",
+      copyright = "Copyright Abdallah Mehiz",
     ),
     OpenSourceLibrary(
       name = "Sora Editor",
@@ -933,6 +911,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_sora_editor_description,
       license = "LGPL-2.1",
       url = "https://github.com/Rosemoe/sora-editor",
+      version = "0.24.5",
+      copyright = "Copyright Rosemoe",
     ),
     OpenSourceLibrary(
       name = "Media3",
@@ -940,6 +920,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_media3_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/media3",
+      version = "1.10.0",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "Jsoup",
@@ -947,6 +929,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_jsoup_description,
       license = "MIT",
       url = "https://jsoup.org/",
+      version = "1.22.2",
+      copyright = "Copyright Jonathan Hedley",
     ),
     OpenSourceLibrary(
       name = "AndroidX Core KTX",
@@ -954,6 +938,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_androidx_core_ktx_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/core",
+      version = "1.18.0",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "AndroidX Appcompat",
@@ -961,6 +947,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_androidx_appcompat_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/appcompat",
+      version = "1.7.1",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "AndroidX ConstraintLayout",
@@ -968,6 +956,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_androidx_constraintlayout_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/constraintlayout",
+      version = "2.2.1",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "AndroidX DocumentFile",
@@ -975,6 +965,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_androidx_documentfile_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/documentfile",
+      version = "1.1.0",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "AndroidX Media",
@@ -982,6 +974,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_androidx_media_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/media",
+      version = "1.8.0",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "AndroidX Palette",
@@ -989,6 +983,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_androidx_palette_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/palette",
+      version = "1.0.0",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "AndroidX Preference",
@@ -996,6 +992,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_androidx_preference_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/preference",
+      version = "1.2.1",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "AndroidX Profile Installer",
@@ -1003,6 +1001,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_androidx_profile_installer_description,
       license = "Apache-2.0",
       url = "https://developer.android.com/jetpack/androidx/releases/profileinstaller",
+      version = "1.4.1",
+      copyright = "Copyright The Android Open Source Project",
     ),
     OpenSourceLibrary(
       name = "Google Material",
@@ -1010,6 +1010,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_google_material_description,
       license = "Apache-2.0",
       url = "https://material.io/develop/android",
+      version = "1.13.0",
+      copyright = "Copyright Google LLC",
     ),
     OpenSourceLibrary(
       name = "Google Cast",
@@ -1017,6 +1019,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_google_cast_description,
       license = "Apache-2.0",
       url = "https://developers.google.com/cast",
+      version = "21.4.0",
+      copyright = "Copyright Google LLC",
     ),
     OpenSourceLibrary(
       name = "Material Symbols",
@@ -1024,6 +1028,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_material_symbols_description,
       license = "Apache-2.0",
       url = "https://github.com/compose-icons/compose-icons",
+      version = "2.2.1",
+      copyright = "Copyright Google LLC / Composables",
     ),
     OpenSourceLibrary(
       name = "Kotlinx Immutable Collections",
@@ -1031,6 +1037,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_kotlinx_immutable_collections_description,
       license = "Apache-2.0",
       url = "https://github.com/Kotlin/kotlinx.collections.immutable",
+      version = "0.4.0",
+      copyright = "Copyright JetBrains s.r.o.",
     ),
     OpenSourceLibrary(
       name = "Curl Android",
@@ -1038,6 +1046,8 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_curl_android_description,
       license = "curl",
       url = "https://github.com/vvb2060/curl-android",
+      version = "8.18.0",
+      copyright = "Copyright Daniel Stenberg",
     ),
     OpenSourceLibrary(
       name = "Desugar JDK Libs",
@@ -1045,5 +1055,34 @@ private val OPEN_SOURCE_LIBRARIES =
       descriptionRes = R.string.oss_desugar_jdk_libs_description,
       license = "Apache-2.0",
       url = "https://github.com/google/desugar_jdk_libs",
+      version = "2.1.5",
+      copyright = "Copyright Google LLC",
+    ),
+    OpenSourceLibrary(
+      name = "AndroidX Biometric",
+      artifact = "androidx.biometric:biometric",
+      descriptionRes = R.string.oss_androidx_biometric_description,
+      license = "Apache-2.0",
+      url = "https://developer.android.com/jetpack/androidx/releases/biometric",
+      version = "1.2.0-alpha05",
+      copyright = "Copyright The Android Open Source Project",
+    ),
+    OpenSourceLibrary(
+      name = "LeakCanary",
+      artifact = "com.squareup.leakcanary:leakcanary-android",
+      descriptionRes = R.string.oss_leakcanary_description,
+      license = "Apache-2.0",
+      url = "https://square.github.io/leakcanary/",
+      version = "2.14",
+      copyright = "Copyright 2015 Square, Inc.",
+    ),
+    OpenSourceLibrary(
+      name = "libtorrent4j",
+      artifact = "org.libtorrent4j:libtorrent4j",
+      descriptionRes = R.string.oss_libtorrent4j_description,
+      license = "MIT",
+      url = "https://github.com/aldenml/libtorrent4j",
+      version = "2.1.0-38",
+      copyright = "Copyright Alden Torres",
     ),
   )

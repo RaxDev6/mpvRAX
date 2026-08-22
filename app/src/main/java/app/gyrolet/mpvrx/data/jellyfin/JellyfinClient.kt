@@ -38,10 +38,10 @@ class JellyfinClient(
   companion object {
     const val TICKS_PER_SECOND = 10_000_000L
     private const val TAG = "JellyfinClient"
-    private const val CLIENT_NAME = "mpvRx"
+    private const val CLIENT_NAME = "mpvRAX"
     private const val DEVICE_NAME = "Android"
-    private const val DEVICE_ID = "mpvrx-android-player"
-    private const val VERSION = "2.1.0"
+    private const val DEVICE_ID = "mpvrax-android-player"
+    private const val VERSION = "1.0.0"
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     fun normalizeUrlCandidates(rawUrl: String): List<String> {
