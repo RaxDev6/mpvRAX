@@ -75,34 +75,32 @@ class TrackSelector(
     val hearing: Boolean,
     val external: Boolean,
     val image: Boolean,
+    val selected: Boolean,
   )
 
   suspend fun onFileLoaded(hasState: Boolean = false) =
     withContext(Dispatchers.Main) {
-      var attempts = 0
-      val maxAttempts = 20
-
-      while (attempts < maxAttempts) {
-        val count = PlaybackSession.getPropertyInt("track-list/count") ?: 0
-        if (count > 0) break
-        delay(50)
-        attempts++
-      }
-
-      val trackCount = PlaybackSession.getPropertyInt("track-list/count") ?: 0
-      if (trackCount == 0) return@withContext
-
-      // Read all tracks once
-      val tracks = readTracks(trackCount)
-
-      if (!isVideoFile(tracks)) {
-        Log.d(TAG, "Smart Tracks: Audio/Image file detected. Script disabled.")
-        return@withContext
-      }
-
-      ensureAudioTrackSelected(tracks, hasState)
-      ensureSubtitleTrackSelected(tracks, hasState)
+      processTracks(hasState)
     }
+
+  suspend fun onTracksChanged(hasState: Boolean = false) =
+    withContext(Dispatchers.Main) {
+      processTracks(hasState)
+    }
+
+  private suspend fun processTracks(hasState: Boolean) {
+    val trackCount = PlaybackSession.getPropertyInt("track-list/count") ?: 0
+    if (trackCount == 0) return
+
+    val tracks = readTracks(trackCount)
+    if (!isVideoFile(tracks)) {
+      Log.d(TAG, "Smart Tracks: Audio/Image file detected. Script disabled.")
+      return
+    }
+
+    ensureAudioTrackSelected(tracks, hasState)
+    ensureSubtitleTrackSelected(tracks, hasState)
+  }
 
   private fun readTracks(count: Int): List<Track> {
     val list = mutableListOf<Track>()
@@ -110,17 +108,30 @@ class TrackSelector(
       val id = PlaybackSession.getPropertyInt("track-list/$i/id") ?: continue
       val type = PlaybackSession.getPropertyString("track-list/$i/type") ?: continue
 
+      val lang =
+        PlaybackSession.getPropertyString("track-list/$i/lang")
+          ?: PlaybackSession.getPropertyString("track-list/$i/metadata/by-key/language")
+          ?: PlaybackSession.getPropertyString("track-list/$i/metadata/by-key/lang")
+          ?: ""
+
+      val title =
+        PlaybackSession.getPropertyString("track-list/$i/title")
+          ?: PlaybackSession.getPropertyString("track-list/$i/metadata/by-key/title")
+          ?: PlaybackSession.getPropertyString("track-list/$i/metadata/by-key/TITLE")
+          ?: ""
+
       list.add(
         Track(
           id = id,
           type = type,
-          lang = (PlaybackSession.getPropertyString("track-list/$i/lang") ?: "").lowercase(),
-          title = (PlaybackSession.getPropertyString("track-list/$i/title") ?: "").lowercase(),
+          lang = lang.lowercase(),
+          title = title.lowercase(),
           isDefault = PlaybackSession.getPropertyBoolean("track-list/$i/default") ?: false,
           forced = PlaybackSession.getPropertyBoolean("track-list/$i/forced") ?: false,
           hearing = PlaybackSession.getPropertyBoolean("track-list/$i/hearing-impaired") ?: false,
           external = PlaybackSession.getPropertyBoolean("track-list/$i/external") ?: false,
           image = PlaybackSession.getPropertyBoolean("track-list/$i/image") ?: false,
+          selected = PlaybackSession.getPropertyBoolean("track-list/$i/selected") ?: false,
         ),
       )
     }
@@ -188,8 +199,20 @@ class TrackSelector(
     hasState: Boolean,
   ) {
     try {
+      val audioTracks = tracks.filter { it.type == "audio" }
+      if (audioTracks.isEmpty()) {
+        Log.d(TAG, "[Smart Audio] No audio tracks found in track list.")
+        return
+      }
+
       val currentAid = getTrackSelectionId("aid")
-      if (hasState && currentAid > 0) return
+      Log.d(TAG, "[Smart Audio] Active aid: $currentAid, hasState: $hasState, audioTracks: ${audioTracks.size}")
+
+      // If user had a saved state and an audio track is already restored/active, preserve it
+      if (hasState && currentAid > 0) {
+        Log.d(TAG, "[Smart Audio] Preserving restored audio track (id=$currentAid)")
+        return
+      }
 
       val preferredLangs =
         audioPreferences.preferredLanguages
@@ -199,7 +222,6 @@ class TrackSelector(
           .filter { it.isNotEmpty() }
 
       val ignoreKeywords = listOf("commentary", "description", "adh", "comment", "extra")
-      val audioTracks = tracks.filter { it.type == "audio" }
 
       // Priority 1: Preferred clean audio
       if (preferredLangs.isNotEmpty()) {
@@ -208,9 +230,9 @@ class TrackSelector(
             if (track.lang == prefLang || track.lang.startsWith(prefLang)) {
               if (ignoreKeywords.none { track.title.contains(it) }) {
                 if (currentAid == track.id) {
-                  Log.d(TAG, "Smart Audio: Selected ${track.lang} (id=${track.id}) [Already Active. Skipping Change.]")
+                  Log.d(TAG, "[Smart Audio] Selected preferred ${track.lang} (id=${track.id}) [Already Active. Skipping Change.]")
                 } else {
-                  Log.d(TAG, "Smart Audio: Selected ${track.lang} (id=${track.id}) [Applied]")
+                  Log.d(TAG, "[Smart Audio] Selected preferred ${track.lang} (id=${track.id}) [Applied]")
                   setTrackSelectionId("aid", track.id)
                 }
                 return
@@ -220,16 +242,22 @@ class TrackSelector(
         }
       }
 
-      // Priority 2: Fallback MPV default
-      if (currentAid > 0) return
+      // Priority 2: If an audio track is already active (and clean), keep it
+      if (currentAid > 0) {
+        val activeTrack = audioTracks.firstOrNull { it.id == currentAid }
+        if (activeTrack != null && ignoreKeywords.none { activeTrack.title.contains(it) }) {
+          Log.d(TAG, "[Smart Audio] Current audio track (id=$currentAid, lang=${activeTrack.lang}) is active and clean. Keeping.")
+          return
+        }
+      }
 
       // Priority 3: First available clean audio track
       for (track in audioTracks) {
         if (ignoreKeywords.none { track.title.contains(it) }) {
           if (currentAid == track.id) {
-            Log.d(TAG, "Smart Audio: Fallback (id=${track.id}) [Already Active. Skipping Change.]")
+            Log.d(TAG, "[Smart Audio] Fallback clean audio (id=${track.id}) [Already Active. Skipping Change.]")
           } else {
-            Log.d(TAG, "Smart Audio: Fallback (id=${track.id}) [Applied]")
+            Log.d(TAG, "[Smart Audio] Fallback clean audio (id=${track.id}) [Applied]")
             setTrackSelectionId("aid", track.id)
           }
           return
@@ -237,17 +265,15 @@ class TrackSelector(
       }
 
       // Priority 4: Fallback to default or first available audio track if none selected yet
-      if (audioTracks.isNotEmpty()) {
-        val fallbackTrack = audioTracks.firstOrNull { it.isDefault } ?: audioTracks.first()
-        if (currentAid == fallbackTrack.id) {
-          Log.d(TAG, "Smart Audio: Absolute fallback (id=${fallbackTrack.id}) [Already Active. Skipping Change.]")
-        } else {
-          Log.d(TAG, "Smart Audio: Absolute fallback (id=${fallbackTrack.id}) [Applied]")
-          setTrackSelectionId("aid", fallbackTrack.id)
-        }
+      val fallbackTrack = audioTracks.firstOrNull { it.isDefault } ?: audioTracks.first()
+      if (currentAid == fallbackTrack.id) {
+        Log.d(TAG, "[Smart Audio] Absolute fallback (id=${fallbackTrack.id}) [Already Active. Skipping Change.]")
+      } else {
+        Log.d(TAG, "[Smart Audio] Absolute fallback (id=${fallbackTrack.id}) [Applied]")
+        setTrackSelectionId("aid", fallbackTrack.id)
       }
     } catch (e: Exception) {
-      Log.e(TAG, "Audio selection failed", e)
+      Log.e(TAG, "[Smart Audio] Audio selection failed", e)
     }
   }
 

@@ -417,18 +417,7 @@ private fun AudioProgressBar(
               )
             }
 
-            // 2. Draw buffered straight line
-            if (bufferPx > playedPx) {
-              drawLine(
-                color = bufferedColor,
-                start = Offset(playedPx, centerY),
-                end = Offset(bufferPx, centerY),
-                strokeWidth = strokeWidthPx,
-                cap = StrokeCap.Round,
-              )
-            }
-
-            // 3. Draw active wavy path
+            // 2. Draw active wavy path
             if (playedPx > 0.5f) {
               wavyPath.reset()
               wavyPath.moveTo(0f, centerY)
@@ -460,7 +449,7 @@ private fun AudioProgressBar(
               )
             }
 
-            // 4. Glowing halo seek dot (thumb)
+            // 3. Glowing halo seek dot (thumb)
             val baseThumbRadius = 6.5.dp.toPx()
             val thumbRadius = baseThumbRadius + (2.dp.toPx() * animatedInteraction)
             val dotCenter = Offset(playedPx, centerY)
@@ -492,15 +481,6 @@ private fun AudioProgressBar(
                 cap = StrokeCap.Round,
               )
             }
-            if (bufferPx > playedPx) {
-              drawLine(
-                color = bufferedColor,
-                start = Offset(playedPx, centerY),
-                end = Offset(bufferPx, centerY),
-                strokeWidth = strokeWidthPx,
-                cap = StrokeCap.Round,
-              )
-            }
             if (playedPx > 0f) {
               drawLine(
                 color = activeColor,
@@ -525,15 +505,6 @@ private fun AudioProgressBar(
                 color = inactiveColor,
                 start = Offset(playedPx, centerY),
                 end = Offset(width, centerY),
-                strokeWidth = strokeWidthPx,
-                cap = StrokeCap.Round,
-              )
-            }
-            if (bufferPx > playedPx) {
-              drawLine(
-                color = bufferedColor,
-                start = Offset(playedPx, centerY),
-                end = Offset(bufferPx, centerY),
                 strokeWidth = strokeWidthPx,
                 cap = StrokeCap.Round,
               )
@@ -602,15 +573,6 @@ private fun AudioProgressBar(
               size = Size((width - thumbEnd).coerceAtLeast(0f), trackH),
               cornerRadius = CornerRadius(radius),
             )
-            // Buffered track
-            if (bufferPx > thumbEnd) {
-              drawRoundRect(
-                color = bufferedColor,
-                topLeft = Offset(thumbEnd, centerY - radius),
-                size = Size((bufferPx - thumbEnd).coerceAtLeast(0f), trackH),
-                cornerRadius = CornerRadius(radius),
-              )
-            }
             // Active track
             if (thumbStart > 0f) {
               drawRoundRect(
@@ -644,15 +606,6 @@ private fun AudioProgressBar(
               size = Size((width - thumbEnd).coerceAtLeast(0f), trackH),
               cornerRadius = CornerRadius(radius),
             )
-            // Buffered track
-            if (bufferPx > thumbEnd) {
-              drawRoundRect(
-                color = bufferedColor,
-                topLeft = Offset(thumbEnd, centerY - radius),
-                size = Size((bufferPx - thumbEnd).coerceAtLeast(0f), trackH),
-                cornerRadius = CornerRadius(radius),
-              )
-            }
             // Active track
             if (thumbStart > 0f) {
               drawRoundRect(
@@ -681,15 +634,6 @@ private fun AudioProgressBar(
               size = Size(width, trackH),
               cornerRadius = CornerRadius(radius),
             )
-            // Buffered track
-            if (bufferPx > 0f) {
-              drawRoundRect(
-                color = bufferedColor,
-                topLeft = Offset(0f, centerY - radius),
-                size = Size(bufferPx, trackH),
-                cornerRadius = CornerRadius(radius),
-              )
-            }
             // Active track
             if (playedPx > 0f) {
               drawRoundRect(
@@ -1633,7 +1577,7 @@ fun AudioPlayerControls(
         bufferPosition = bufferPosSec,
         seekbarStyle = audioSeekbarStyle,
         isPaused = paused ?: false,
-        onSeek = { value -> viewModel.previewSeekTo(value.toInt()) },
+        onSeek = { value -> viewModel.previewSeekTo(value.toDouble()) },
         onSeekFinished = { targetPosition -> viewModel.seekTo(targetPosition, fast = false) },
         activeColor = activeAccentColor,
         inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),

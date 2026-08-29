@@ -176,6 +176,8 @@
   <string name="pref_player_seek_preview_thumbfast_title">使用 ThumbFast 定位预览</string>
   <string name="pref_player_seek_preview_thumbfast_summary">拖动时显示快速缩略图气泡。传统直播视频定位播放请关闭此项。</string>
   <string name="pref_player_close_after_eof">播放结束后关闭</string>
+  <string name="pref_default_playback_speed_title">默认播放速度</string>
+  <string name="pref_default_playback_speed_summary">设置媒体播放的默认速度</string>
   <string name="pref_player_remember_brightness">记住屏幕亮度</string>
   <string name="pref_player_gestures">手势</string>
   <string name="pref_player_gestures_brightness">亮度手势</string>
@@ -444,7 +446,8 @@
   <string name="player_sheets_stats_page_5_desc">轨道列表。视频、音频和字幕轨道的详细信息。</string>
   <string name="player_aspect_fit">适应屏幕</string>
   <string name="player_aspect_crop">裁剪</string>
-  <string name="player_aspect_stretch">拉伸</string>
+  <string name="player_aspect_stretch_vertical">垂直拉伸</string>
+  <string name="player_aspect_stretch_horizontal">水平拉伸</string>
   <string name="crash_screen_title">糟糕</string>
   <string name="crash_screen_subtitle">%s 似乎遇到了意外错误。建议在 GitHub Issue 中分享崩溃日志。</string>
   <string name="crash_screen_logs_title">崩溃日志：</string>

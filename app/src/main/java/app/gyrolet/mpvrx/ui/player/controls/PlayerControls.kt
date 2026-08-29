@@ -215,7 +215,6 @@ fun PlayerControls(
   val playbackSpeed by PlaybackSession.propFloat["speed"].collectAsState()
   val seekbarDuration = if (preciseDuration > 0) preciseDuration else duration?.toFloat() ?: 0f
   val seekState by viewModel.seekState.collectAsState()
-  val seekPreview by viewModel.seekThumbnailPreview.collectAsState()
   val brightness by viewModel.currentBrightness.collectAsState()
   val doubleTapSeekAmount = seekState.amount
   val showDoubleTapOvals by playerPreferences.showDoubleTapOvals.collectAsState()
@@ -332,7 +331,6 @@ fun PlayerControls(
     val audioTracks by viewModel.audioTracks.collectAsState(persistentListOf())
     val sleepTimerTimeRemaining by viewModel.remainingTime.collectAsState()
     val speedPresets by playerPreferences.speedPresets.collectAsState()
-    val sortedSpeedPresets = remember(speedPresets) { speedPresets.map { it.toFloat() }.sorted() }
 
     Box(modifier = modifier.fillMaxSize()) {
       AudioPlayerControls(
@@ -371,14 +369,7 @@ fun PlayerControls(
         onUpdateDecoder = { PlaybackSession.setPropertyString("hwdec", it.value) },
         speed = playbackSpeed ?: playerPreferences.defaultSpeed.get(),
         onSpeedChange = { PlaybackSession.setPropertyFloat("speed", it.toFixed(2)) },
-        onMakeDefaultSpeed = { playerPreferences.defaultSpeed.set(it.toFixed(2)) },
-        onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
-        onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
-        onResetSpeedPresets = playerPreferences.speedPresets::delete,
-        speedPresets = sortedSpeedPresets,
-        onResetDefaultSpeed = {
-          PlaybackSession.setPropertyFloat("speed", playerPreferences.defaultSpeed.deleteAndGet().toFixed(2))
-        },
+        speedPresets = speedPresets,
         sleepTimerTimeRemaining = sleepTimerTimeRemaining,
         onStartSleepTimer = viewModel::startTimer,
         onOpenPanel = onOpenPanel,
@@ -440,12 +431,6 @@ fun PlayerControls(
 
   val videoOpenAnim by playerPreferences.videoOpenAnimation.collectAsState()
   val animSpeed by playerPreferences.animationSpeed.collectAsState()
-
-  LaunchedEffect(seekingStyle) {
-    if (seekingStyle != SeekingStyle.Popup) {
-      viewModel.hideSeekThumbnailPreview()
-    }
-  }
 
   val transparentOverlay by animateFloatAsState(
     if (controlsShown && !areControlsLocked) .8f else 0f,
@@ -1488,6 +1473,14 @@ fun PlayerControls(
             }
           }
 
+          // Memoize the immutable copies so they are not reallocated on every position
+          // tick (this scope recomposes ~20x/sec while scrubbing).
+          val seekbarChapters =
+            remember(chapters, showChapterIndicators) {
+              if (showChapterIndicators) chapters.toImmutableList() else persistentListOf()
+            }
+          val skipSegmentsImmutable = remember(skipSegments) { skipSegments.toImmutableList() }
+
           AnimatedVisibility(
             visible = (controlsShown || (!isPortrait && seekBarShown)) && !areControlsLocked,
             enter = buildControlsEnterV(controlsAnimStyle, reduceMotion, enterMs) { it },
@@ -1524,44 +1517,32 @@ fun PlayerControls(
             val invertDuration by playerPreferences.invertDuration.collectAsState()
             val timelineStartTimeColorInt by playerPreferences.timelineStartTimeColor.collectAsState()
             val timelineEndTimeColorInt by playerPreferences.timelineEndTimeColor.collectAsState()
+            val seekbarProgressColorInt by playerPreferences.seekbarProgressColor.collectAsState()
             val seekbarStyle by appearancePreferences.seekbarStyle.collectAsState()
             val useWavySeekbar by playerPreferences.useWavySeekbar.collectAsState()
-            val displayedSeekbarPosition =
-              if (seekingStyle == SeekingStyle.Popup && seekPreview.visible) {
-                seekPreview.positionSeconds
-              } else {
-                precisePosition
-              }
-            // Memoize the immutable copies so they are not reallocated on every position
-            // tick (this scope recomposes ~20x/sec while scrubbing).
-            val seekbarChapters =
-              remember(chapters, showChapterIndicators) {
-                if (showChapterIndicators) chapters.toImmutableList() else persistentListOf()
-              }
-            val skipSegmentsImmutable = remember(skipSegments) { skipSegments.toImmutableList() }
 
             SeekbarWithTimers(
-              position = displayedSeekbarPosition,
+              position = precisePosition,
               committedPosition = precisePosition,
               duration = if (preciseDuration > 0) preciseDuration else duration?.toFloat() ?: 0f,
               onValueChange = {
                 if (!isSeekable) return@SeekbarWithTimers
                 isSeeking = true
                 resetControlsTimestamp = System.currentTimeMillis()
-                if (seekingStyle == SeekingStyle.Popup) {
+                if (seekingStyle == SeekingStyle.PreviewScrubbing) {
                   viewModel.updateSeekThumbnailPreview(it, seekbarDuration)
                 } else {
-                  viewModel.previewSeekTo(it.toInt())
+                  viewModel.previewSeekTo(it.toDouble())
                 }
               },
               onValueChangeFinished = { targetPosition ->
                 isSeeking = false
                 resetControlsTimestamp = System.currentTimeMillis()
-                if (seekingStyle == SeekingStyle.Popup) {
+                if (seekingStyle == SeekingStyle.PreviewScrubbing) {
                   viewModel.hideSeekThumbnailPreview()
                 }
                 if (isSeekable) {
-                  viewModel.seekTo(targetPosition, fast = false)
+                  viewModel.seekTo(targetPosition.toDouble(), fast = false)
                 }
                 viewModel.showControls()
               },
@@ -1578,27 +1559,21 @@ fun PlayerControls(
               useWavySeekbar = useWavySeekbar,
               loopStart = abLoopA?.toFloat(),
               loopEnd = abLoopB?.toFloat(),
-              bufferDuration = stableDemuxerCacheTime.takeIf { showBufferedRange && it > 0f },
+              bufferDuration = null,
               isSeekable = isSeekable,
               isPortrait = isPortrait,
               startTimeTextColor = Color(timelineStartTimeColorInt),
               endTimeTextColor = Color(timelineEndTimeColorInt),
+              seekbarProgressColor = if (seekbarProgressColorInt != 0) Color(seekbarProgressColorInt) else null,
             )
           }
 
-          val seekPreviewChapterTitle =
-            remember(chapters, seekPreview.positionSeconds) {
-              chapterNameForPosition(chapters, seekPreview.positionSeconds)
-            }
-
           SeekThumbnailPreviewBubble(
-            position = seekPreview.positionSeconds,
+            previewStateFlow = viewModel.seekThumbnailPreview,
             duration = seekbarDuration,
-            visible = seekingStyle == SeekingStyle.Popup && isSeeking && seekPreview.visible && !areControlsLocked,
-            bitmap = seekPreview.bitmap,
-            isLoading = false,
+            visible = seekingStyle == SeekingStyle.PreviewScrubbing && !areControlsLocked,
             isPortrait = isPortrait,
-            chapterTitle = null,
+            chapters = seekbarChapters,
             modifier =
               Modifier
                 .then(navigationHorizontalPaddingModifier)
@@ -1609,7 +1584,7 @@ fun PlayerControls(
                   bottom.linkTo(seekbar.top, 4.dp)
                   width = Dimension.fillToConstraints
                   height = Dimension.wrapContent
-                }.padding(horizontal = if (isPortrait) spacing.large else 62.dp),
+                }.padding(horizontal = if (isPortrait) spacing.medium else 48.dp),
           )
 
           AnimatedVisibility(
@@ -1842,10 +1817,6 @@ fun PlayerControls(
     val audioTracks by viewModel.audioTracks.collectAsState(persistentListOf())
     val sleepTimerTimeRemaining by viewModel.remainingTime.collectAsState()
     val speedPresets by playerPreferences.speedPresets.collectAsState()
-    val sortedSpeedPresets =
-      androidx.compose.runtime.remember(
-        speedPresets,
-      ) { speedPresets.map { it.toFloat() }.sorted() }
 
     PlayerSheets(
       viewModel = viewModel,
@@ -1875,14 +1846,7 @@ fun PlayerControls(
       onUpdateDecoder = { PlaybackSession.setPropertyString("hwdec", it.value) },
       speed = playbackSpeed ?: playerPreferences.defaultSpeed.get(),
       onSpeedChange = { PlaybackSession.setPropertyFloat("speed", it.toFixed(2)) },
-      onMakeDefaultSpeed = { playerPreferences.defaultSpeed.set(it.toFixed(2)) },
-      onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
-      onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
-      onResetSpeedPresets = playerPreferences.speedPresets::delete,
-      speedPresets = sortedSpeedPresets,
-      onResetDefaultSpeed = {
-        PlaybackSession.setPropertyFloat("speed", playerPreferences.defaultSpeed.deleteAndGet().toFixed(2))
-      },
+      speedPresets = speedPresets,
       sleepTimerTimeRemaining = sleepTimerTimeRemaining,
       onStartSleepTimer = viewModel::startTimer,
       onOpenPanel = onOpenPanel,
@@ -1897,20 +1861,6 @@ fun PlayerControls(
       onDismissRequest = { onOpenPanel(Panels.None) },
     )
   }
-}
-
-private fun chapterNameForPosition(
-  chapters: List<Segment>,
-  positionSeconds: Float,
-): String? {
-  if (chapters.isEmpty()) return null
-  val chapterIndex =
-    chapters.indexOfLast { chapter ->
-      chapter.start <= positionSeconds
-    }
-  val chapter = chapters.getOrNull(chapterIndex.takeIf { it >= 0 } ?: 0) ?: return null
-  return chapter.name.takeIf { it.isNotBlank() }
-    ?: "Chapter ${chapterIndex.coerceAtLeast(0) + 1}"
 }
 
 private data class CustomStatsSnapshot(

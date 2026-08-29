@@ -22,7 +22,7 @@ class AudioPreferences(
   val pickerPath = preferenceStore.getString("audio_picker_path")
   val audioPitchCorrection = preferenceStore.getBoolean("audio_pitch_correction", true)
   val audioChannels = preferenceStore.getEnum("audio_channels", AudioChannels.AutoSafe)
-  val volumeBoostCap = preferenceStore.getInt("audio_volume_boost_cap", 30)
+  val volumeBoostCap = preferenceStore.getInt("audio_volume_boost_cap", 100)
   val backgroundPlayback = preferenceStore.getBoolean("auto_background_video_playback", false)
   /** Audio-player-only background playback. */
   val audioBackgroundPlayback = preferenceStore.getBoolean("auto_background_audio_playback", false)
@@ -50,6 +50,10 @@ class AudioPreferences(
   )
 
   init {
+    val legacyVolumeBoost = preferenceStore.getInt("audio_volume_boost_cap", 30)
+    if (legacyVolumeBoost.isSet() && legacyVolumeBoost.get() == 30) {
+      legacyVolumeBoost.set(100)
+    }
     val legacyAudioBackground = preferenceStore.getBoolean("audio_player_background_playback", false)
     if (legacyAudioBackground.isSet()) {
       if (!audioBackgroundPlayback.isSet()) {

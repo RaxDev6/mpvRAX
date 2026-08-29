@@ -353,6 +353,30 @@ fun YtdlpPanel(
       }
 
       // Installer Buttons
+      var downloadStatusText by remember { mutableStateOf("") }
+      var downloadProgressPercent by remember { mutableStateOf(-1f) }
+
+      if (isRunning && downloadStatusText.isNotBlank()) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            text = downloadStatusText,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          if (downloadProgressPercent >= 0) {
+            LinearProgressIndicator(
+              progress = { downloadProgressPercent / 100f },
+              modifier = Modifier.fillMaxWidth(),
+            )
+          } else {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+          }
+        }
+      }
+
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
@@ -361,8 +385,31 @@ fun YtdlpPanel(
           onClick = {
             scope.launch {
               isRunning = true
-              YtdlpManager.runInstall(context) {}
+              downloadProgressPercent = -1f
+              downloadStatusText = "Downloading yt-dlp..."
+              val success =
+                YtdlpManager.runInstall(
+                  context,
+                  onProgress = { p, s ->
+                    downloadProgressPercent = p
+                    downloadStatusText = s
+                  },
+                )
               isRunning = false
+              if (success) {
+                hasYtdlp = true
+                android.widget.Toast.makeText(
+                  context,
+                  "yt-dlp installed successfully!",
+                  android.widget.Toast.LENGTH_SHORT,
+                ).show()
+              } else {
+                android.widget.Toast.makeText(
+                  context,
+                  "Failed to install yt-dlp. Check connection.",
+                  android.widget.Toast.LENGTH_LONG,
+                ).show()
+              }
             }
           },
           enabled = !isRunning,
@@ -381,8 +428,31 @@ fun YtdlpPanel(
           onClick = {
             scope.launch {
               isRunning = true
-              YtdlpManager.runUpdate(context) {}
+              downloadProgressPercent = -1f
+              downloadStatusText = "Updating yt-dlp..."
+              val success =
+                YtdlpManager.runUpdate(
+                  context,
+                  onProgress = { p, s ->
+                    downloadProgressPercent = p
+                    downloadStatusText = s
+                  },
+                )
               isRunning = false
+              if (success) {
+                hasYtdlp = true
+                android.widget.Toast.makeText(
+                  context,
+                  "yt-dlp updated successfully!",
+                  android.widget.Toast.LENGTH_SHORT,
+                ).show()
+              } else {
+                android.widget.Toast.makeText(
+                  context,
+                  "Failed to update yt-dlp. Check connection.",
+                  android.widget.Toast.LENGTH_LONG,
+                ).show()
+              }
             }
           },
           enabled = !isRunning && hasYtdlp,
@@ -413,6 +483,7 @@ private fun updateFormatString(prefs: YtdlPreferences) {
         hdrPreference = prefs.hdrPreference.get(),
         containerPreference = prefs.containerPreference.get(),
         audioPreference = prefs.audioPreference.get(),
+        audioQuality = prefs.audioQuality.get(),
       ),
     ),
   )

@@ -176,6 +176,8 @@
   <string name="pref_player_seek_preview_thumbfast_title">Utiliser l’aperçu de recherche ThumbFast</string>
   <string name="pref_player_seek_preview_thumbfast_summary">Afficher rapidement une bulle de miniature pendant le déplacement. Désactivez cette option pour l’ancienne recherche dans les vidéos en direct.</string>
   <string name="pref_player_close_after_eof">Fermer à la fin de la lecture</string>
+  <string name="pref_default_playback_speed_title">Vitesse de lecture par défaut</string>
+  <string name="pref_default_playback_speed_summary">Définir la vitesse par défaut pour la lecture</string>
   <string name="pref_player_remember_brightness">Mémoriser la luminosité de l’écran</string>
   <string name="pref_player_gestures">Gestes</string>
   <string name="pref_player_gestures_brightness">Gestes de luminosité</string>
@@ -444,7 +446,8 @@ Suivant : NEXT</string>
   <string name="player_sheets_stats_page_5_desc">Liste des pistes. Détails des pistes vidéo, audio et de sous-titres.</string>
   <string name="player_aspect_fit">Adapter à l’écran</string>
   <string name="player_aspect_crop">Rogner</string>
-  <string name="player_aspect_stretch">Étirer</string>
+  <string name="player_aspect_stretch_vertical">Étirer verticalement</string>
+  <string name="player_aspect_stretch_horizontal">Étirer horizontalement</string>
   <string name="crash_screen_title">Oups</string>
   <string name="crash_screen_subtitle">Il semble que %s ait rencontré une erreur inattendue. Pensez à partager les journaux de plantage dans un ticket GitHub.</string>
   <string name="crash_screen_logs_title">Journaux de plantage :</string>

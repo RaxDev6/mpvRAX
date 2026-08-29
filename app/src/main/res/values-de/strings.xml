@@ -176,6 +176,8 @@
   <string name="pref_player_seek_preview_thumbfast_title">ThumbFast-Suchvorschau verwenden</string>
   <string name="pref_player_seek_preview_thumbfast_summary">Beim Ziehen eine schnelle Vorschaublase anzeigen. Für die ältere Suche in Livevideos deaktivieren.</string>
   <string name="pref_player_close_after_eof">Nach Wiedergabeende schließen</string>
+  <string name="pref_default_playback_speed_title">Standard-Wiedergabegeschwindigkeit</string>
+  <string name="pref_default_playback_speed_summary">Standardgeschwindigkeit für die Medienwiedergabe festlegen</string>
   <string name="pref_player_remember_brightness">Displayhelligkeit merken</string>
   <string name="pref_player_gestures">Gesten</string>
   <string name="pref_player_gestures_brightness">Helligkeitsgesten</string>
@@ -444,7 +446,8 @@ Weiter: NEXT</string>
   <string name="player_sheets_stats_page_5_desc">Spurliste. Details zu Video-, Audio- und Untertitelspuren.</string>
   <string name="player_aspect_fit">An Bildschirm anpassen</string>
   <string name="player_aspect_crop">Zuschneiden</string>
-  <string name="player_aspect_stretch">Strecken</string>
+  <string name="player_aspect_stretch_vertical">Vertikal strecken</string>
+  <string name="player_aspect_stretch_horizontal">Horizontal strecken</string>
   <string name="crash_screen_title">Hoppla</string>
   <string name="crash_screen_subtitle">Bei %s ist offenbar ein unerwarteter Fehler aufgetreten. Teilen Sie die Absturzprotokolle gegebenenfalls in einem GitHub-Issue.</string>
   <string name="crash_screen_logs_title">Absturzprotokolle:</string>

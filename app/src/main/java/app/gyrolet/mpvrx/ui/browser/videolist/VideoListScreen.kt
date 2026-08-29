@@ -1066,8 +1066,6 @@ internal fun VideoListContent(
               val currentVideos = latestVideosWithInfo
               indices.mapNotNull { index -> currentVideos.getOrNull(index)?.video }
             }.collectLatest { visibleVideos ->
-              // Ignore transient viewports while a fling/jump is still replacing composed cards.
-              delay(THUMBNAIL_SCROLL_SETTLE_MILLIS)
               thumbnailRepository.startFolderThumbnailGeneration(
                 folderId = generationId,
                 videos = visibleVideos,
@@ -1166,7 +1164,7 @@ internal fun VideoListContent(
                       thumbnailWidthPx = thumbWidthPx,
                       thumbnailHeightPx = thumbHeightPx,
                       showSubtitleIndicator = showSubtitleIndicator,
-                      allowThumbnailGeneration = false,
+                      allowThumbnailGeneration = true,
                       allowThumbnailLoading = !isScrollbarDragging,
                       uiConfig = videoCardUiConfig,
                     )
@@ -1238,7 +1236,7 @@ internal fun VideoListContent(
                         },
                       isGridMode = false,
                       showSubtitleIndicator = showSubtitleIndicator,
-                      allowThumbnailGeneration = false,
+                      allowThumbnailGeneration = true,
                       allowThumbnailLoading = !isScrollbarDragging,
                       uiConfig = videoCardUiConfig,
                       thumbnailWidthPx = if (isAudio) with(density) { musicCoverArtSize.dp.roundToPx() } else null,

@@ -54,6 +54,7 @@ import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
+import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.LocalShowSettingsBackArrow
@@ -471,7 +472,10 @@ object AudioPreferencesScreen : Screen {
               SwitchPreference(
                 modifier = Modifier.settingsSearchTarget(R.string.pref_audio_pitch_correction_title),
                 value = audioPitchCorrection,
-                onValueChange = { preferences.audioPitchCorrection.set(it) },
+                onValueChange = { newValue ->
+                  preferences.audioPitchCorrection.set(newValue)
+                  PlaybackSession.setPropertyBoolean("audio-pitch-correction", newValue)
+                },
                 title = { Text(stringResource(R.string.pref_audio_pitch_correction_title)) },
                 summary = {
                   Text(

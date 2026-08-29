@@ -17,11 +17,36 @@ import app.gyrolet.mpvrx.preferences.YtdlPreferences
 import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.*
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.BufferedReader
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStreamReader
+import java.util.concurrent.TimeUnit
+
+enum class YtdlpChannel(
+  val displayName: String,
+  val downloadUrl: String,
+) {
+  STABLE("Stable", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"),
+  NIGHTLY("Nightly", "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp"),
+  MASTER("Master", "https://github.com/yt-dlp/yt-dlp-master-builds/releases/latest/download/yt-dlp"),
+}
 
 object YtdlpManager {
   private const val TAG = "YtdlpManager"
   private const val YTDL_DIR = "ytdl"
+
+  private val httpClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+      .connectTimeout(30, TimeUnit.SECONDS)
+      .readTimeout(60, TimeUnit.SECONDS)
+      .followRedirects(true)
+      .followSslRedirects(true)
+      .build()
+  }
 
   // Lua patterns (ytdl_hook `exclude` syntax, `|`-separated) for direct media/manifest
   // URLs that must skip yt-dlp and go straight to mpv/ffmpeg's native demuxers. `%.`
@@ -183,89 +208,186 @@ object YtdlpManager {
     Log.d(TAG, "MPV ytdl options set. Binary: $ytdlBinaryPath")
   }
 
-  suspend fun runInstall(
+  suspend fun downloadYtdlp(
     context: Context,
-    onLog: (String) -> Unit,
+    channel: YtdlpChannel = YtdlpChannel.STABLE,
+    onProgress: ((progressPercent: Float, statusText: String) -> Unit)? = null,
+    onLog: (String) -> Unit = {},
   ): Boolean =
     withContext(Dispatchers.IO) {
       copyAssets(context)
 
       val ytdlDir = getYtdlDir(context)
-      val nativeLibDir = context.applicationInfo.nativeLibraryDir
-      val pythonBinary = getExecutablePath(context)
-      val setupPy = File(ytdlDir, "setup.py").absolutePath
+      val tempFile = File(ytdlDir, "yt-dlp.tmp")
+      val targetFile = File(ytdlDir, "yt-dlp")
 
-      // We use the bridge to run setup.py
-      val command = mutableListOf(pythonBinary, setupPy, nativeLibDir)
+      onLog("Fetching ${channel.displayName} build from ${channel.downloadUrl}...\n")
+      onProgress?.invoke(0f, "Connecting to GitHub releases...")
 
-      runPythonProcess("Installing yt-dlp...", command, context, onLog)
+      try {
+        val request =
+          Request.Builder()
+            .url(channel.downloadUrl)
+            .header(
+              "User-Agent",
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            ).header("Accept", "*/*")
+            .build()
+
+        val response = httpClient.newCall(request).execute()
+        if (!response.isSuccessful) {
+          val errorMsg = "HTTP ${response.code} ${response.message}"
+          onLog("Download failed: $errorMsg\n")
+          Log.e(TAG, "Download failed: $errorMsg")
+          return@withContext false
+        }
+
+        val body =
+          response.body ?: run {
+            onLog("Download failed: empty response body\n")
+            return@withContext false
+          }
+
+        val contentLength = body.contentLength()
+        val inputStream = body.byteStream()
+
+        if (tempFile.exists()) tempFile.delete()
+
+        FileOutputStream(tempFile).use { outputStream ->
+          val buffer = ByteArray(32 * 1024)
+          var bytesRead: Int
+          var totalRead: Long = 0
+          var lastReportTime = 0L
+
+          while (inputStream.read(buffer).also { bytesRead = it } != -1) {
+            outputStream.write(buffer, 0, bytesRead)
+            totalRead += bytesRead
+
+            val now = System.currentTimeMillis()
+            if (now - lastReportTime >= 200 || (contentLength > 0 && totalRead == contentLength)) {
+              lastReportTime = now
+              val percent =
+                if (contentLength > 0) {
+                  (totalRead.toFloat() / contentLength.toFloat()) * 100f
+                } else {
+                  -1f
+                }
+              val mbRead = totalRead / (1024f * 1024f)
+              val status =
+                if (contentLength > 0) {
+                  val mbTotal = contentLength / (1024f * 1024f)
+                  String.format(
+                    java.util.Locale.US,
+                    "Downloading: %.1f MB / %.1f MB (%.0f%%)",
+                    mbRead,
+                    mbTotal,
+                    percent,
+                  )
+                } else {
+                  String.format(java.util.Locale.US, "Downloading: %.1f MB", mbRead)
+                }
+              onProgress?.invoke(percent, status)
+            }
+          }
+          outputStream.flush()
+        }
+
+        // Validate downloaded payload size (yt-dlp is > 1MB)
+        if (tempFile.length() < 1024 * 1024) {
+          val sizeErr = "Downloaded file too small (${tempFile.length()} bytes), download aborted."
+          onLog("$sizeErr\n")
+          tempFile.delete()
+          return@withContext false
+        }
+
+        // Atomic replacement
+        if (targetFile.exists()) {
+          targetFile.delete()
+        }
+        if (!tempFile.renameTo(targetFile)) {
+          tempFile.copyTo(targetFile, overwrite = true)
+          tempFile.delete()
+        }
+
+        try {
+          targetFile.setReadable(true, false)
+          targetFile.setWritable(true, true)
+        } catch (_: Exception) {}
+
+        onLog("Validating yt-dlp ${channel.displayName} installation...\n")
+        onProgress?.invoke(100f, "Verifying engine...")
+
+        val version = getInstalledVersion(context)
+        if (version != null) {
+          onLog("yt-dlp ${channel.displayName} installed successfully! Version: $version\n")
+        } else {
+          onLog("yt-dlp ${channel.displayName} engine installed successfully.\n")
+        }
+
+        true
+      } catch (e: Exception) {
+        onLog("Installation error: ${e.message}\n")
+        Log.e(TAG, "Failed to download yt-dlp", e)
+        if (tempFile.exists()) tempFile.delete()
+        false
+      }
     }
+
+  suspend fun getInstalledVersion(context: Context): String? =
+    withContext(Dispatchers.IO) {
+      try {
+        val ytdlDir = getYtdlDir(context)
+        val ytDlp = File(ytdlDir, "yt-dlp")
+        if (!ytDlp.exists()) return@withContext null
+
+        val pythonBinary = getExecutablePath(context)
+        val command = listOf(pythonBinary, ytDlp.absolutePath, "--version")
+
+        val processBuilder =
+          ProcessBuilder(command)
+            .directory(ytdlDir)
+            .redirectErrorStream(true)
+
+        val env = processBuilder.environment()
+        val nativeLibDir = context.applicationInfo.nativeLibraryDir
+        env.remove("YTDL_SCRIPT")
+        env["YTDL_PYTHON"] = File(nativeLibDir, "libpython.so").absolutePath
+        env["PYTHONHOME"] = ytdlDir.absolutePath
+        env["PYTHONPATH"] = "${ytdlDir.absolutePath}/python313.zip"
+        env["SSL_CERT_FILE"] = File(context.filesDir, "cacert.pem").absolutePath
+        env["LD_LIBRARY_PATH"] = nativeLibDir
+
+        val process = processBuilder.start()
+        val reader = BufferedReader(InputStreamReader(process.inputStream))
+        val output = reader.readLine()?.trim()
+        val exited = process.waitFor(5, TimeUnit.SECONDS)
+        if (exited && process.exitValue() == 0 && !output.isNullOrBlank()) {
+          output
+        } else {
+          null
+        }
+      } catch (e: Exception) {
+        Log.e(TAG, "Failed to inspect yt-dlp version", e)
+        null
+      }
+    }
+
+  suspend fun runInstall(
+    context: Context,
+    onProgress: ((progressPercent: Float, statusText: String) -> Unit)? = null,
+    onLog: (String) -> Unit = {},
+  ): Boolean = downloadYtdlp(context, YtdlpChannel.STABLE, onProgress, onLog)
 
   suspend fun runUpdate(
     context: Context,
-    onLog: (String) -> Unit,
-  ): Boolean =
-    withContext(Dispatchers.IO) {
-      val ytdlDir = getYtdlDir(context)
-      val pythonBinary = getExecutablePath(context)
-      val ytDlp = File(ytdlDir, "yt-dlp").absolutePath
-
-      val command = mutableListOf(pythonBinary, ytDlp, "--update")
-
-      runPythonProcess("Updating yt-dlp...", command, context, onLog)
-    }
+    onProgress: ((progressPercent: Float, statusText: String) -> Unit)? = null,
+    onLog: (String) -> Unit = {},
+  ): Boolean = downloadYtdlp(context, YtdlpChannel.STABLE, onProgress, onLog)
 
   suspend fun runUpdateToNightly(
     context: Context,
-    onLog: (String) -> Unit,
-  ): Boolean =
-    withContext(Dispatchers.IO) {
-      val ytdlDir = getYtdlDir(context)
-      val pythonBinary = getExecutablePath(context)
-      val ytDlp = File(ytdlDir, "yt-dlp").absolutePath
-
-      val command = mutableListOf(pythonBinary, ytDlp, "--update-to", "nightly")
-
-      runPythonProcess("Updating to yt-dlp nightly...", command, context, onLog)
-    }
-
-  private fun runPythonProcess(
-    title: String,
-    command: List<String>,
-    context: Context,
-    onLog: (String) -> Unit,
-  ): Boolean {
-    onLog("$title\n")
-    return try {
-      val processBuilder =
-        ProcessBuilder(command)
-          .directory(getYtdlDir(context))
-          .redirectErrorStream(true)
-
-      val env = processBuilder.environment()
-      val ytdlDir = getYtdlDir(context).absolutePath
-      val nativeLibDir = context.applicationInfo.nativeLibraryDir
-
-      // Clear YTDL_SCRIPT so the bridge doesn't try to wrap yt-dlp during setup/update
-      env.remove("YTDL_SCRIPT")
-
-      env["YTDL_PYTHON"] = File(nativeLibDir, "libpython.so").absolutePath
-      env["PYTHONHOME"] = ytdlDir
-      env["PYTHONPATH"] = "$ytdlDir/python313.zip"
-      env["SSL_CERT_FILE"] = File(context.filesDir, "cacert.pem").absolutePath
-      env["LD_LIBRARY_PATH"] = nativeLibDir
-
-      val process = processBuilder.start()
-
-      val reader = BufferedReader(InputStreamReader(process.inputStream))
-      var line: String?
-      while (reader.readLine().also { line = it } != null) {
-        onLog(line + "\n")
-      }
-      process.waitFor() == 0
-    } catch (e: Exception) {
-      onLog("Error: ${e.message}\n")
-      false
-    }
-  }
+    onProgress: ((progressPercent: Float, statusText: String) -> Unit)? = null,
+    onLog: (String) -> Unit = {},
+  ): Boolean = downloadYtdlp(context, YtdlpChannel.NIGHTLY, onProgress, onLog)
 }
+

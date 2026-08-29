@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="images/icon.png" width="140" alt="mpvRax Icon">
+  <img src="images/icon.png" width="140" alt="mpvRAX Icon">
 </p>
 
-<h1 align="center">mpvRax</h1>
+<h1 align="center">mpvRAX</h1>
 
 <p align="center">
   <b>Feature-rich, efficient and powerful Android video player based on libmpv.</b>
@@ -59,13 +59,13 @@
 
 ## 📺 Casting
 
-mpvRax supports **UPnP / DLNA casting**, allowing compatible media devices on your network to be used for playback.
+mpvRAX supports **UPnP / DLNA casting**, allowing compatible media devices on your network to be used for playback.
 
 ---
 
 ## 🛠️ Customization
 
-mpvRax provides multiple options to customize your playback experience, including:
+mpvRAX provides multiple options to customize your playback experience, including:
 
 - Player layout
 - Seekbar styles
@@ -92,4 +92,4 @@ mpvRax provides multiple options to customize your playback experience, includin
 
 ## 📄 License
 
-mpvRax is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**.
+mpvRAX is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**.

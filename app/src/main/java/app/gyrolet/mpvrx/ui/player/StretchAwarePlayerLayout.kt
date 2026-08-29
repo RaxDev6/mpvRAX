@@ -40,7 +40,8 @@ class StretchAwarePlayerLayout @JvmOverloads constructor(
     post {
       if (!PlaybackSession.isInitialized) return@post
       if (playerPreferences.lastCustomAspectRatio.get() > 0f) return@post
-      if (playerPreferences.lastVideoAspect.get() != VideoAspect.Stretch) return@post
+      val aspect = playerPreferences.lastVideoAspect.get()
+      if (aspect != VideoAspect.StretchVertical && aspect != VideoAspect.StretchHorizontal) return@post
 
       val rotate = PlaybackSession.getPropertyInt("video-params/rotate") ?: 0
       val isVideoRotated = rotate % 180 == 90
@@ -51,8 +52,32 @@ class StretchAwarePlayerLayout @JvmOverloads constructor(
           w.toDouble() / h.toDouble()
         }
 
-      PlaybackSession.setPropertyDouble("video-aspect-override", viewportRatio)
+      val videoAspect =
+        PlaybackSession.getPropertyDouble("video-params/aspect")
+          ?: PlaybackSession.getPropertyDouble("video-out-params/aspect")
+          ?: -1.0
+
+      val effectiveVideoAspect =
+        if (videoAspect > 0.0) {
+          if (isVideoRotated) 1.0 / videoAspect else videoAspect
+        } else {
+          viewportRatio
+        }
+
       PlaybackSession.setPropertyDouble("panscan", 0.0)
+      if (aspect == VideoAspect.StretchVertical) {
+        if (effectiveVideoAspect > viewportRatio) {
+          PlaybackSession.setPropertyDouble("video-aspect-override", viewportRatio)
+        } else {
+          PlaybackSession.setPropertyString("video-aspect-override", "no")
+        }
+      } else {
+        if (effectiveVideoAspect < viewportRatio) {
+          PlaybackSession.setPropertyDouble("video-aspect-override", viewportRatio)
+        } else {
+          PlaybackSession.setPropertyString("video-aspect-override", "no")
+        }
+      }
     }
   }
 }

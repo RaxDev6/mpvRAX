@@ -12,6 +12,7 @@ package app.gyrolet.mpvrx.ui.player
 import android.Manifest
 import android.animation.ValueAnimator
 import android.app.KeyguardManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -22,22 +23,29 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.database.ContentObserver
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import androidx.media.session.MediaButtonReceiver
 import android.view.animation.PathInterpolator
 import android.widget.Toast
 import androidx.activity.BackEventCompat
@@ -314,6 +322,7 @@ class PlayerActivity :
    */
   private var activeSaveMediaIdentifier: String = ""
   private var pendingBackgroundPlaybackStart = false
+  private var currentLoadedHasState = false
 
   /**
    * Playlist of URIs for sequential playback
@@ -426,6 +435,16 @@ class PlayerActivity :
    * Reference to the background playback service.
    */
   private var mediaPlaybackService: MediaPlaybackService? = null
+
+  /**
+   * MediaSession for handling external media controls (Bluetooth, headsets, Android Auto).
+   */
+  private var mediaSession: MediaSessionCompat? = null
+
+  /**
+   * Volume ContentObserver to keep in-app volume state in sync with Bluetooth/system volume changes.
+   */
+  private var volumeObserver: ContentObserver? = null
 
   /**
    * Tracks whether we're currently bound to the background playback service.
@@ -575,6 +594,9 @@ class PlayerActivity :
     viewModelHostAttached = true
     viewModel.onMpvCoreInitialized()
     setupAudio()
+    setupMediaSession()
+    observeVolumeChanges()
+    observeMediaSessionPropertyChanges()
     setupBackPressHandler()
     setupPlayerControls()
     setupVideoTransformObserver()
@@ -1072,6 +1094,7 @@ class PlayerActivity :
   }
 
   private fun setupAudio() {
+    volumeControlStream = AudioManager.STREAM_MUSIC
     audioPreferences.audioChannels.get().let {
       runCatching {
         if (it == AudioChannels.ReverseStereo) {
@@ -1345,6 +1368,9 @@ class PlayerActivity :
 
   private fun cleanupAudio() {
     abandonAudioFocus()
+    mediaSession?.isActive = false
+    runCatching { mediaSession?.release() }
+    mediaSession = null
   }
 
   /**
@@ -1377,6 +1403,13 @@ class PlayerActivity :
         unregisterReceiver(screenStateReceiver)
         screenStateReceiverRegistered = false
       }
+    }
+
+    if (volumeObserver != null) {
+      runCatching {
+        contentResolver.unregisterContentObserver(volumeObserver!!)
+      }
+      volumeObserver = null
     }
   }
 
@@ -1485,6 +1518,7 @@ class PlayerActivity :
 
   override fun onStop() {
     MediaPlaybackService.activityForeground = false
+    mediaSession?.isActive = false
     runCatching {
       pipHelper.onStop()
       if (!mpvInitialized) return@runCatching
@@ -1589,6 +1623,9 @@ class PlayerActivity :
         // The detached service released focus during the handoff; take it back over so a
         // future focus loss (e.g. a phone call) pauses the now-foreground playback.
         if (viewModel.paused != true) requestAudioFocus()
+        mediaSession?.isActive = true
+        updateMediaSessionPlaybackState()
+        updateMediaSessionMetadata()
       }
 
       if (!noisyReceiverRegistered) {
@@ -3355,16 +3392,22 @@ class PlayerActivity :
    *
    * This method is called when an MPV property (with MPVNode value) changes.
    * Extend this method to handle properties as needed.
-   *
-   * @param property The property name that changed
-   * @param value The new MPVNode value
    */
-  @Suppress("UnusedParameter")
   internal fun onObserverEvent(
     property: String,
     value: MPVNode,
   ) {
-    // Currently no MPVNode properties are handled
+    if (property == "track-list") {
+      if (!mpvInitialized || player.isExiting || isFinishing) return
+      if (getTrackSelectionId("aid") == 0) {
+        lifecycleScope.launch(Dispatchers.IO) {
+          val currentGen = PlaybackSession.state.value.activeGeneration
+          if (PlaybackSession.isCurrentGeneration(currentGen)) {
+            trackSelector.onTracksChanged(currentLoadedHasState)
+          }
+        }
+      }
+    }
   }
 
   /**
@@ -3388,9 +3431,10 @@ class PlayerActivity :
         if (!mpvInitialized || player.isExiting || isFinishing) return
         scheduleVideoParamRefresh(reloadShaders = false)
       }
-      "container-fps" -> {
+      "container-fps",
+      "estimated-vf-fps" -> {
         if (!mpvInitialized || player.isExiting || isFinishing) return
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && value > 0.0) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && value > 0.0 && value.isFinite()) {
           try {
             val surface = player.holder?.surface
             if (surface != null && surface.isValid) {
@@ -3398,7 +3442,7 @@ class PlayerActivity :
                 value.toFloat(),
                 android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
               )
-              android.util.Log.i(TAG, "Set display refresh rate to ${value}Hz")
+              android.util.Log.i(TAG, "Set display refresh rate to ${value}Hz ($property)")
             }
           } catch (e: Exception) {
             android.util.Log.e(TAG, "Failed to set frame rate", e)
@@ -3463,7 +3507,17 @@ class PlayerActivity :
    * @param property The property name that changed
    */
   internal fun onObserverEvent(property: String) {
-    // Currently no properties use this signature
+    if (property == "track-list" || property == "track-list/count") {
+      if (!mpvInitialized || player.isExiting || isFinishing) return
+      if (getTrackSelectionId("aid") == 0) {
+        lifecycleScope.launch(Dispatchers.IO) {
+          val currentGen = PlaybackSession.state.value.activeGeneration
+          if (PlaybackSession.isCurrentGeneration(currentGen)) {
+            trackSelector.onTracksChanged(currentLoadedHasState)
+          }
+        }
+      }
+    }
   }
 
   /**
@@ -3568,6 +3622,7 @@ class PlayerActivity :
           legacyIdentifier = loadedLegacyIdentifier,
           loadGeneration = loadGeneration,
         )
+      currentLoadedHasState = hasState
       if (!PlaybackSession.isCurrentGeneration(loadGeneration)) return@launch
 
       // Only now re-point the persisted-state identifier at the incoming video. Its resume
@@ -4063,6 +4118,29 @@ class PlayerActivity :
     return runCatching {
       var state = playbackStateRepository.getVideoDataByTitle(identifier)
       if (state == null) {
+        val localPath = intent.getStringExtra("local_media_path") ?: parsePathFromIntent(intent)
+        val dataUri = extractUriFromIntent(intent)?.toString()
+        val aliasIdentifiers = linkedSetOf<String>()
+        if (!localPath.isNullOrBlank()) {
+          aliasIdentifiers.add(PlaybackIdentity.forUri(localPath))
+          aliasIdentifiers.add(PlaybackIdentity.forUri("file://$localPath"))
+        }
+        if (!dataUri.isNullOrBlank()) {
+          aliasIdentifiers.add(PlaybackIdentity.forUri(dataUri))
+        }
+        aliasIdentifiers.remove(identifier)
+        for (alias in aliasIdentifiers) {
+          val candidate = playbackStateRepository.getVideoDataByTitle(alias)
+          if (candidate != null) {
+            state = candidate.copy(mediaTitle = identifier)
+            playbackStateRepository.upsert(state)
+            Log.d(TAG, "Resolved playback state from alias identifier: $alias -> $identifier")
+            break
+          }
+        }
+      }
+
+      if (state == null) {
         val legacyKey = legacyIdentifier?.takeIf { it.isNotBlank() && it != identifier }
         // Only migrate legacy records whose key is collision-resistant (e.g. contains a
         // URI hash like "name_123456" for remote files). Bare filenames used by older
@@ -4143,6 +4221,9 @@ class PlayerActivity :
     if (state.aid > 0) {
       player.aid = state.aid
       Log.d(TAG, "Restored audio track: ${state.aid} (user selection)")
+    } else if (state.aid == 0) {
+      player.aid = -1
+      Log.d(TAG, "Restored audio track: disabled (user selection)")
     }
 
     PlaybackSession.setPropertyDouble("sub-delay", subDelay)
@@ -5030,17 +5111,27 @@ class PlayerActivity :
         return true
       }
 
+      KeyEvent.KEYCODE_VOLUME_MUTE,
+      KeyEvent.KEYCODE_MUTE -> {
+        viewModel.toggleMute()
+        return true
+      }
+
       KeyEvent.KEYCODE_MEDIA_STOP -> {
         finishAndRemoveTask()
         return true
       }
 
-      KeyEvent.KEYCODE_MEDIA_REWIND -> {
+      KeyEvent.KEYCODE_MEDIA_REWIND,
+      KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD,
+      KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> {
         viewModel.handleLeftDoubleTap()
         return true
       }
 
-      KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+      KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+      KeyEvent.KEYCODE_MEDIA_STEP_FORWARD,
+      KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> {
         viewModel.handleRightDoubleTap()
         return true
       }
@@ -5090,10 +5181,268 @@ class PlayerActivity :
     keyCode: Int,
     event: KeyEvent?,
   ): Boolean {
-    event?.let {
-      if (player.onKey(it)) return true
+    when (keyCode) {
+      KeyEvent.KEYCODE_VOLUME_UP,
+      KeyEvent.KEYCODE_VOLUME_DOWN,
+      KeyEvent.KEYCODE_VOLUME_MUTE,
+      KeyEvent.KEYCODE_MUTE,
+      KeyEvent.KEYCODE_MEDIA_PLAY,
+      KeyEvent.KEYCODE_MEDIA_PAUSE,
+      KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+      KeyEvent.KEYCODE_HEADSETHOOK,
+      KeyEvent.KEYCODE_MEDIA_NEXT,
+      KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+      KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+      KeyEvent.KEYCODE_MEDIA_REWIND,
+      KeyEvent.KEYCODE_MEDIA_STEP_FORWARD,
+      KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD,
+      KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD,
+      KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD,
+      KeyEvent.KEYCODE_MEDIA_STOP,
+      KeyEvent.KEYCODE_SPACE -> return true
+      else -> {
+        event?.let {
+          if (player.onKey(it)) return true
+        }
+        return super.onKeyUp(keyCode, event)
+      }
     }
-    return super.onKeyUp(keyCode, event)
+  }
+
+  // ==================== Foreground MediaSession & Volume Observer ====================
+
+  private fun setupMediaSession() {
+    if (mediaSession != null) return
+    val mediaButtonReceiverComponent = ComponentName(this, MediaButtonReceiver::class.java)
+    val mediaButtonIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+      component = mediaButtonReceiverComponent
+    }
+    val mediaButtonPendingIntent =
+      PendingIntent.getBroadcast(
+        this,
+        0,
+        mediaButtonIntent,
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+      )
+
+    mediaSession =
+      MediaSessionCompat(this, TAG, mediaButtonReceiverComponent, mediaButtonPendingIntent).apply {
+        setMediaButtonReceiver(mediaButtonPendingIntent)
+        setFlags(
+          MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
+            MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS or
+            MediaSessionCompat.FLAG_HANDLES_QUEUE_COMMANDS,
+        )
+        setCallback(
+          object : MediaSessionCompat.Callback() {
+            override fun onPlay() {
+              Log.d(TAG, "MediaSession onPlay")
+              viewModel.unpause()
+            }
+
+            override fun onPause() {
+              Log.d(TAG, "MediaSession onPause")
+              viewModel.pause()
+            }
+
+            override fun onStop() {
+              Log.d(TAG, "MediaSession onStop")
+              finishAndRemoveTask()
+            }
+
+            override fun onSkipToNext() {
+              Log.d(TAG, "MediaSession onSkipToNext")
+              viewModel.handleMediaNext()
+            }
+
+            override fun onSkipToPrevious() {
+              Log.d(TAG, "MediaSession onSkipToPrevious")
+              viewModel.handleMediaPrevious()
+            }
+
+            override fun onFastForward() {
+              Log.d(TAG, "MediaSession onFastForward")
+              viewModel.handleRightDoubleTap()
+            }
+
+            override fun onRewind() {
+              Log.d(TAG, "MediaSession onRewind")
+              viewModel.handleLeftDoubleTap()
+            }
+
+            override fun onSeekTo(pos: Long) {
+              Log.d(TAG, "MediaSession onSeekTo: $pos")
+              val durationMs = ((viewModel.duration ?: 0) * 1000L).coerceAtLeast(0L)
+              val resolvedPosition = pos.coerceIn(0L, durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)
+              val targetSeconds = resolvedPosition / 1000.0
+              val seekMode = if (playerPreferences.usePreciseSeeking.get()) "absolute+exact" else "absolute"
+              PlaybackSession.command("seek", targetSeconds.toString(), seekMode)
+            }
+
+            override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
+              val keyEvent =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                  mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                } else {
+                  @Suppress("DEPRECATION")
+                  mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                }
+              if (keyEvent != null && keyEvent.action == KeyEvent.ACTION_DOWN) {
+                when (keyEvent.keyCode) {
+                  KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                    viewModel.unpause()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    viewModel.pause()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                  KeyEvent.KEYCODE_HEADSETHOOK -> {
+                    viewModel.handleMediaPlayPause()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                    viewModel.handleMediaNext()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                    viewModel.handleMediaPrevious()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+                  KeyEvent.KEYCODE_MEDIA_STEP_FORWARD,
+                  KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> {
+                    viewModel.handleRightDoubleTap()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_REWIND,
+                  KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD,
+                  KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> {
+                    viewModel.handleLeftDoubleTap()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_STOP -> {
+                    finishAndRemoveTask()
+                    return true
+                  }
+                }
+              }
+              return super.onMediaButtonEvent(mediaButtonEvent)
+            }
+          },
+        )
+
+        setPlaybackToLocal(AudioManager.STREAM_MUSIC)
+        setSessionActivity(buildActivitySessionIntent())
+        isActive = true
+      }
+    updateMediaSessionPlaybackState()
+    updateMediaSessionMetadata()
+  }
+
+  private fun buildActivitySessionIntent(): PendingIntent =
+    PendingIntent.getActivity(
+      this,
+      0,
+      Intent(this, PlayerActivity::class.java).apply {
+        action = MediaPlaybackService.ACTION_OPEN_PLAYER
+        getCurrentPlayableUriForLookup()?.let { putExtra("uri", it) }
+        putExtra("title", fileName)
+        putExtra("media_identifier", mediaIdentifier)
+        putExtra("launch_source", "session")
+        putExtra("internal_launch", true)
+        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+      },
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+  private fun updateMediaSessionPlaybackState() {
+    val session = mediaSession ?: return
+    val isPaused = viewModel.paused != false
+    val durationMs = ((viewModel.duration ?: 0) * 1000L).coerceAtLeast(0L)
+    val positionMs = ((viewModel.pos ?: 0) * 1000L).coerceIn(0L, durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)
+    var actions =
+      PlaybackStateCompat.ACTION_PLAY_PAUSE or
+        PlaybackStateCompat.ACTION_STOP or
+        PlaybackStateCompat.ACTION_FAST_FORWARD or
+        PlaybackStateCompat.ACTION_REWIND or
+        PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+        PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+    actions = actions or if (isPaused) PlaybackStateCompat.ACTION_PLAY else PlaybackStateCompat.ACTION_PAUSE
+    if (durationMs > 0L) actions = actions or PlaybackStateCompat.ACTION_SEEK_TO
+
+    val state = if (isPaused) PlaybackStateCompat.STATE_PAUSED else PlaybackStateCompat.STATE_PLAYING
+    val speed = if (isPaused) 0f else (PlaybackSession.getPropertyDouble("speed")?.toFloat()?.takeIf { it.isFinite() && it > 0f } ?: 1.0f)
+
+    session.setPlaybackState(
+      PlaybackStateCompat
+        .Builder()
+        .setActions(actions)
+        .setState(state, positionMs, speed, SystemClock.elapsedRealtime())
+        .build(),
+    )
+  }
+
+  private fun updateMediaSessionMetadata() {
+    val session = mediaSession ?: return
+    val title = (PlaybackSession.getPropertyString("media-title") ?: fileName).ifBlank { getString(R.string.player_unknown_video) }
+    val artist = runCatching { PlaybackSession.getPropertyString("metadata/artist") }.getOrNull().orEmpty()
+    val durationMs = ((viewModel.duration ?: 0) * 1000L).coerceAtLeast(0L)
+
+    val metadataBuilder =
+      MediaMetadataCompat
+        .Builder()
+        .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, mediaIdentifier)
+        .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+        .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
+        .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
+        .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, artist)
+        .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs)
+
+    session.setMetadata(metadataBuilder.build())
+  }
+
+  private fun observeVolumeChanges() {
+    if (volumeObserver != null) return
+    val observer =
+      object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+          super.onChange(selfChange)
+          viewModel.syncCurrentVolumeState()
+        }
+      }
+    contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, observer)
+    volumeObserver = observer
+  }
+
+  private fun observeMediaSessionPropertyChanges() {
+    lifecycleScope.launch {
+      PlaybackSession.propBoolean["pause"].collect {
+        updateMediaSessionPlaybackState()
+      }
+    }
+    lifecycleScope.launch {
+      PlaybackSession.propString["media-title"].collect {
+        updateMediaSessionMetadata()
+      }
+    }
+    lifecycleScope.launch {
+      PlaybackSession.propInt["duration"].collect {
+        updateMediaSessionPlaybackState()
+        updateMediaSessionMetadata()
+      }
+    }
+    lifecycleScope.launch {
+      PlaybackSession.propDouble["time-pos"].collect {
+        updateMediaSessionPlaybackState()
+      }
+    }
+    lifecycleScope.launch {
+      PlaybackSession.propDouble["speed"].collect {
+        updateMediaSessionPlaybackState()
+      }
+    }
   }
 
   // ==================== System UI Management ====================

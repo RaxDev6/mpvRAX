@@ -235,14 +235,15 @@ private fun NormalTopBar(
             )
           }
 
+      val isAppName = title == stringResource(app.gyrolet.mpvrx.R.string.app_name)
       Text(
         title,
         style =
-          if (forceHeadlineSmall || onBackClick != null) {
+          (if (forceHeadlineSmall || onBackClick != null) {
             MaterialTheme.typography.headlineSmall
           } else {
             MaterialTheme.typography.headlineMedium
-          },
+          }).let { if (isAppName) it.copy(fontFamily = app.gyrolet.mpvrx.ui.theme.GoogleSansRounded) else it },
         fontWeight = FontWeight.ExtraBold,
         color = MaterialTheme.colorScheme.primary,
         maxLines = 1,

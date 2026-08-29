@@ -271,9 +271,13 @@ fun MpvrxTheme(
   val darkMode by preferences.darkMode.collectAsState()
   val amoledMode by preferences.amoledMode.collectAsState()
   val appTheme by preferences.appTheme.collectAsState()
-  val useSystemFont by preferences.useSystemFont.collectAsState()
+  val currentAppFont by preferences.appFont.collectAsState()
   val darkTheme = isSystemInDarkTheme()
   val context = LocalContext.current
+
+  val activeFontFamily = remember(currentAppFont) { currentAppFont.getFontFamily() }
+  val activeTypography = remember(activeFontFamily) { createTypography(activeFontFamily) }
+  val activeEmphasizedTypography = remember(activeTypography) { createEmphasizedTypography(activeTypography) }
 
   val useDarkTheme =
     when (darkMode) {
@@ -313,12 +317,12 @@ fun MpvrxTheme(
     LocalSpacing provides Spacing(),
     LocalThemeTransitionState provides transitionState,
     LocalMotionPolicy provides rememberMotionPolicy(),
-    LocalEmphasizedTypography provides AppEmphasizedTypography,
+    LocalEmphasizedTypography provides activeEmphasizedTypography,
   ) {
     ThemeTransitionContent {
       MaterialExpressiveTheme(
         colorScheme = colorScheme,
-        typography = if (useSystemFont) SystemTypography else AppTypography,
+        typography = activeTypography,
         shapes = AppShapes,
         motionScheme = MotionScheme.expressive(),
         content = content,

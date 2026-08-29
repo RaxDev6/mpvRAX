@@ -154,8 +154,10 @@ class MPVView(
       property: KProperty<*>,
     ): Int {
       val v = PlaybackSession.getPropertyString(name)
-      // we can get null here for "no" or other invalid value
-      return v?.toIntOrNull() ?: -1
+      if (v == null || v == "no" || v == "0") return -1
+      v.toIntOrNull()?.let { return it }
+      val selectedId = getTrackSelectionId(name)
+      return if (selectedId > 0) selectedId else -1
     }
 
     operator fun setValue(
@@ -163,7 +165,7 @@ class MPVView(
       property: KProperty<*>,
       value: Int,
     ) {
-      if (value == -1) {
+      if (value <= 0) {
         PlaybackSession.setPropertyString(name, "no")
       } else {
         PlaybackSession.setPropertyString(name, value.toString())
@@ -239,29 +241,37 @@ class MPVView(
     }
 
     PlaybackSession.setOptionString("speed", playerPreferences.defaultSpeed.get().toString())
+    // Auto-detect optimal thread count for multi-threaded software decoding fallback
+    PlaybackSession.setOptionString("vd-lavc-threads", "0")
     // Avoid forcing CPU-side film-grain synthesis globally; this can spike thermals on mobile SoCs.
     // Let mpv choose the safest path for the active decoder/backend.
     PlaybackSession.setOptionString("vd-lavc-film-grain", "auto")
 
-    // Streaming improvements
-    // Use adaptive HLS bitrate selection to avoid forcing the heaviest stream profile.
-    // This reduces thermal load and helps prevent jitter/rebuffering on long sessions.
+    // Enable asynchronous PBO texture upload for OpenGL ES to eliminate GPU upload stalls
+    if (backend.gpuApi == "opengl") {
+      PlaybackSession.setOptionString("opengl-pbo", "yes")
+    }
+
+    // Streaming and buffering improvements
     PlaybackSession.setOptionString("hls-bitrate", "no")
     PlaybackSession.setOptionString("http-allow-redirect", "yes")
     PlaybackSession.setOptionString("cookies", "yes")
     PlaybackSession.setOptionString("cookies-file", AndroidCookieJar.playbackCookieFile(context).absolutePath)
     PlaybackSession.setOptionString("cache", "auto")
     PlaybackSession.setOptionString("cache-pause", "no")
-    PlaybackSession.setOptionString("cache-pause-initial", "yes")
+    PlaybackSession.setOptionString("cache-pause-initial", "no")
     PlaybackSession.setOptionString("cache-pause-wait", "2")
-    PlaybackSession.setOptionString("demuxer-max-bytes", "64MiB")
+    PlaybackSession.setOptionString("demuxer-max-bytes", "128MiB")
+    PlaybackSession.setOptionString("demuxer-max-back-bytes", "64MiB")
+    PlaybackSession.setOptionString("demuxer-readahead-secs", "20")
     PlaybackSession.setOptionString("demuxer-seekable-cache", "yes")
+    PlaybackSession.setOptionString("stream-buffer-size", "512KiB")
+    // Enable persistent HTTP connections (http_persistent=1) for connection reuse during streaming/HLS/proxies.
     // Recover boundedly from transient HTTP/TLS disconnects, including non-seekable live inputs.
-    // Do not use reconnect_at_eof globally: a legitimate VOD EOF must still finish normally.
     // fflags=+genpts+discardcorrupt ensures proper PTS generation for MPEG-TS, VFR, and damaged index containers.
     PlaybackSession.setOptionString(
       "demuxer-lavf-o",
-      "http_persistent=0,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
+      "http_persistent=1,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
         "reconnect_delay_max=5,reconnect_max_retries=5,reconnect_delay_total_max=20,fflags=+genpts+discardcorrupt",
     )
     // Drop only video-output-bound late frames when rendering cannot keep up.
@@ -272,7 +282,7 @@ class MPVView(
     PlaybackSession.setOptionString("hr-seek", if (preciseSeek) "yes" else "default")
     PlaybackSession.setOptionString("hr-seek-framedrop", "yes")
 
-    // Use audio-based video sync for better frame pacing with 4K HDR content.
+    // Use audio-based video sync for better frame pacing.
     // This prevents timing jitter when the display refresh rate doesn't perfectly
     // match the video frame rate (e.g., 24fps content on 60Hz display).
     PlaybackSession.setOptionString("video-sync", "audio")
@@ -383,7 +393,9 @@ class MPVView(
 
   private fun applyFrameRate() {
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-      val fps = PlaybackSession.getPropertyDouble("container-fps") ?: 0.0
+      val fps = PlaybackSession.getPropertyDouble("container-fps")
+        ?: PlaybackSession.getPropertyDouble("estimated-vf-fps")
+        ?: 0.0
       if (fps > 0.0 && holder?.surface?.isValid == true) {
         try {
           holder.surface.setFrameRate(
@@ -409,6 +421,7 @@ class MPVView(
       "video-params/w" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
       "video-params/h" to MPVLib.MpvFormat.MPV_FORMAT_INT64,
       "container-fps" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
+      "estimated-vf-fps" to MPVLib.MpvFormat.MPV_FORMAT_DOUBLE,
       "eof-reached" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
       "seekable" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
       "partially-seekable" to MPVLib.MpvFormat.MPV_FORMAT_FLAG,
@@ -437,9 +450,8 @@ class MPVView(
     )
 
   private fun setupAudioOptions() {
-    // Disable MPV's automatic audio selection
-    // App will handle track selection manually via TrackSelector to respect user choices
-    PlaybackSession.setOptionString("alang", "")
+    val preferredLangs = audioPreferences.preferredLanguages.get().trim()
+    PlaybackSession.setOptionString("alang", preferredLangs)
     PlaybackSession.setOptionString("audio-display", "embedded-first")
     PlaybackSession.setOptionString("audio-delay", (audioPreferences.defaultAudioDelay.get() / 1000.0).toString())
     PlaybackSession.setOptionString("audio-pitch-correction", audioPreferences.audioPitchCorrection.get().toString())

@@ -160,27 +160,85 @@ val GoogleSansRounded =
     ),
   )
 
-// Use PixelPlayer's rounded Google Sans Flex typography app-wide by default.
-val AppTypography =
-  SystemTypography.run {
+val Inter =
+  FontFamily(
+    Font(resId = R.font.font_inter, weight = FontWeight.Thin),
+    Font(resId = R.font.font_inter, weight = FontWeight.ExtraLight),
+    Font(resId = R.font.font_inter, weight = FontWeight.Light),
+    Font(resId = R.font.font_inter, weight = FontWeight.Normal),
+    Font(resId = R.font.font_inter, weight = FontWeight.Medium),
+    Font(resId = R.font.font_inter, weight = FontWeight.SemiBold),
+    Font(resId = R.font.font_inter, weight = FontWeight.Bold),
+    Font(resId = R.font.font_inter, weight = FontWeight.ExtraBold),
+    Font(resId = R.font.font_inter, weight = FontWeight.Black),
+  )
+
+val Poppins =
+  FontFamily(
+    Font(resId = R.font.font_poppins_regular, weight = FontWeight.Normal),
+    Font(resId = R.font.font_poppins_medium, weight = FontWeight.Medium),
+    Font(resId = R.font.font_poppins_semibold, weight = FontWeight.SemiBold),
+    Font(resId = R.font.font_poppins_bold, weight = FontWeight.Bold),
+  )
+
+val NunitoSans =
+  FontFamily(
+    Font(resId = R.font.font_nunito_sans, weight = FontWeight.ExtraLight),
+    Font(resId = R.font.font_nunito_sans, weight = FontWeight.Light),
+    Font(resId = R.font.font_nunito_sans, weight = FontWeight.Normal),
+    Font(resId = R.font.font_nunito_sans, weight = FontWeight.Medium),
+    Font(resId = R.font.font_nunito_sans, weight = FontWeight.SemiBold),
+    Font(resId = R.font.font_nunito_sans, weight = FontWeight.Bold),
+    Font(resId = R.font.font_nunito_sans, weight = FontWeight.ExtraBold),
+    Font(resId = R.font.font_nunito_sans, weight = FontWeight.Black),
+  )
+
+val PlusJakartaSans =
+  FontFamily(
+    Font(resId = R.font.font_plus_jakarta_sans, weight = FontWeight.ExtraLight),
+    Font(resId = R.font.font_plus_jakarta_sans, weight = FontWeight.Light),
+    Font(resId = R.font.font_plus_jakarta_sans, weight = FontWeight.Normal),
+    Font(resId = R.font.font_plus_jakarta_sans, weight = FontWeight.Medium),
+    Font(resId = R.font.font_plus_jakarta_sans, weight = FontWeight.SemiBold),
+    Font(resId = R.font.font_plus_jakarta_sans, weight = FontWeight.Bold),
+    Font(resId = R.font.font_plus_jakarta_sans, weight = FontWeight.ExtraBold),
+  )
+
+fun app.gyrolet.mpvrx.preferences.AppFont.getFontFamily(): FontFamily =
+  when (this) {
+    app.gyrolet.mpvrx.preferences.AppFont.SystemDefault -> FontFamily.Default
+    app.gyrolet.mpvrx.preferences.AppFont.ReferenceFont -> GoogleSansRounded
+    app.gyrolet.mpvrx.preferences.AppFont.Inter -> Inter
+    app.gyrolet.mpvrx.preferences.AppFont.Poppins -> Poppins
+    app.gyrolet.mpvrx.preferences.AppFont.Roboto -> RobotoFlex
+    app.gyrolet.mpvrx.preferences.AppFont.NunitoSans -> NunitoSans
+    app.gyrolet.mpvrx.preferences.AppFont.PlusJakartaSans -> PlusJakartaSans
+  }
+
+fun createTypography(fontFamily: FontFamily): Typography {
+  if (fontFamily == FontFamily.Default) return SystemTypography
+  return SystemTypography.run {
     copy(
-      displayLarge = displayLarge.copy(fontFamily = GoogleSansRounded),
-      displayMedium = displayMedium.copy(fontFamily = GoogleSansRounded),
-      displaySmall = displaySmall.copy(fontFamily = GoogleSansRounded),
-      headlineLarge = headlineLarge.copy(fontFamily = GoogleSansRounded),
-      headlineMedium = headlineMedium.copy(fontFamily = GoogleSansRounded),
-      headlineSmall = headlineSmall.copy(fontFamily = GoogleSansRounded),
-      titleLarge = titleLarge.copy(fontFamily = GoogleSansRounded),
-      titleMedium = titleMedium.copy(fontFamily = GoogleSansRounded),
-      titleSmall = titleSmall.copy(fontFamily = GoogleSansRounded),
-      bodyLarge = bodyLarge.copy(fontFamily = GoogleSansRounded),
-      bodyMedium = bodyMedium.copy(fontFamily = GoogleSansRounded),
-      bodySmall = bodySmall.copy(fontFamily = GoogleSansRounded),
-      labelLarge = labelLarge.copy(fontFamily = GoogleSansRounded),
-      labelMedium = labelMedium.copy(fontFamily = GoogleSansRounded),
-      labelSmall = labelSmall.copy(fontFamily = GoogleSansRounded),
+      displayLarge = displayLarge.copy(fontFamily = fontFamily),
+      displayMedium = displayMedium.copy(fontFamily = fontFamily),
+      displaySmall = displaySmall.copy(fontFamily = fontFamily),
+      headlineLarge = headlineLarge.copy(fontFamily = fontFamily),
+      headlineMedium = headlineMedium.copy(fontFamily = fontFamily),
+      headlineSmall = headlineSmall.copy(fontFamily = fontFamily),
+      titleLarge = titleLarge.copy(fontFamily = fontFamily),
+      titleMedium = titleMedium.copy(fontFamily = fontFamily),
+      titleSmall = titleSmall.copy(fontFamily = fontFamily),
+      bodyLarge = bodyLarge.copy(fontFamily = fontFamily),
+      bodyMedium = bodyMedium.copy(fontFamily = fontFamily),
+      bodySmall = bodySmall.copy(fontFamily = fontFamily),
+      labelLarge = labelLarge.copy(fontFamily = fontFamily),
+      labelMedium = labelMedium.copy(fontFamily = fontFamily),
+      labelSmall = labelSmall.copy(fontFamily = fontFamily),
     )
   }
+}
+
+val AppTypography = createTypography(GoogleSansRounded)
 
 // ═══════════════════════════════════════════════════════════
 // Material 3 Expressive Typography Extensions
@@ -203,25 +261,28 @@ data class EmphasizedTypography(
   val labelLarge: TextStyle,
   val labelMedium: TextStyle,
   val labelSmall: TextStyle,
+  val labelExtraSmall: TextStyle = labelSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit.Unspecified),
 )
 
-val AppEmphasizedTypography =
+fun createEmphasizedTypography(typography: Typography): EmphasizedTypography =
   EmphasizedTypography(
-    displayLarge = AppTypography.displayLarge.copy(fontWeight = FontWeight.Black),
-    displayMedium = AppTypography.displayMedium.copy(fontWeight = FontWeight.Black),
-    displaySmall = AppTypography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-    headlineLarge = AppTypography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
-    headlineMedium = AppTypography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-    headlineSmall = AppTypography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-    titleLarge = AppTypography.titleLarge.copy(fontWeight = FontWeight.Bold),
-    titleMedium = AppTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    titleSmall = AppTypography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-    bodyLarge = AppTypography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-    bodyMedium = AppTypography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-    bodySmall = AppTypography.bodySmall.copy(fontWeight = FontWeight.Medium),
-    labelLarge = AppTypography.labelLarge.copy(fontWeight = FontWeight.Bold),
-    labelMedium = AppTypography.labelMedium.copy(fontWeight = FontWeight.Bold),
-    labelSmall = AppTypography.labelSmall.copy(fontWeight = FontWeight.Bold),
+    displayLarge = typography.displayLarge.copy(fontWeight = FontWeight.Black),
+    displayMedium = typography.displayMedium.copy(fontWeight = FontWeight.Black),
+    displaySmall = typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
+    headlineLarge = typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
+    headlineMedium = typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+    headlineSmall = typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+    titleLarge = typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+    titleMedium = typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    titleSmall = typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+    bodyLarge = typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+    bodyMedium = typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+    bodySmall = typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+    labelLarge = typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+    labelMedium = typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+    labelSmall = typography.labelSmall.copy(fontWeight = FontWeight.Bold),
   )
+
+val AppEmphasizedTypography = createEmphasizedTypography(AppTypography)
 
 val LocalEmphasizedTypography = staticCompositionLocalOf { AppEmphasizedTypography }

@@ -36,6 +36,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,6 +66,7 @@ import app.gyrolet.mpvrx.ui.icons.Icons
 
 private enum class TimelineTarget {
   START_TIME,
+  SEEKBAR,
   END_TIME,
 }
 
@@ -74,6 +78,7 @@ private val PRESET_COLORS =
     0xFFFFD54F.toInt(), // Warm Gold
     0xFFFF9800.toInt(), // Vibrant Amber
     0xFFFF5722.toInt(), // Deep Orange
+    0xFFE50914.toInt(), // Netflix Red
     0xFFF44336.toInt(), // Coral Red
     0xFFE91E63.toInt(), // Electric Pink
     0xFFAB47BC.toInt(), // Radiant Purple
@@ -102,19 +107,28 @@ fun TimelineTimeColorDialog(
 ) {
   val startColorInt by playerPreferences.timelineStartTimeColor.collectAsState()
   val endColorInt by playerPreferences.timelineEndTimeColor.collectAsState()
+  val seekbarColorInt by playerPreferences.seekbarProgressColor.collectAsState()
 
   var selectedTarget by remember { mutableStateOf(TimelineTarget.START_TIME) }
 
-  val activeColor = if (selectedTarget == TimelineTarget.START_TIME) startColorInt else endColorInt
+  val defaultThemeColorInt = MaterialTheme.colorScheme.primary.toArgb()
+  val resolvedSeekbarColor = if (seekbarColorInt != 0) Color(seekbarColorInt) else MaterialTheme.colorScheme.primary
+
+  val activeColor =
+    when (selectedTarget) {
+      TimelineTarget.START_TIME -> startColorInt
+      TimelineTarget.SEEKBAR -> if (seekbarColorInt != 0) seekbarColorInt else defaultThemeColorInt
+      TimelineTarget.END_TIME -> endColorInt
+    }
   val activeRed = activeColor.red
   val activeGreen = activeColor.green
   val activeBlue = activeColor.blue
 
   fun updateActiveColor(newColorInt: Int) {
-    if (selectedTarget == TimelineTarget.START_TIME) {
-      playerPreferences.timelineStartTimeColor.set(newColorInt)
-    } else {
-      playerPreferences.timelineEndTimeColor.set(newColorInt)
+    when (selectedTarget) {
+      TimelineTarget.START_TIME -> playerPreferences.timelineStartTimeColor.set(newColorInt)
+      TimelineTarget.SEEKBAR -> playerPreferences.seekbarProgressColor.set(newColorInt)
+      TimelineTarget.END_TIME -> playerPreferences.timelineEndTimeColor.set(newColorInt)
     }
   }
 
@@ -151,7 +165,7 @@ fun TimelineTimeColorDialog(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        // ── Live Timeline Preview ───────────────────────────────────────────
+        // ── Live Timeline & Seekbar Preview ─────────────────────────────────
         Card(
           colors =
             CardDefaults.cardColors(
@@ -185,15 +199,24 @@ fun TimelineTimeColorDialog(
                   Modifier
                     .weight(1f)
                     .padding(horizontal = 10.dp)
-                    .height(4.dp)
-                    .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(2.dp)),
+                    .height(16.dp),
+                contentAlignment = Alignment.CenterStart,
               ) {
+                // Background unplayed track
                 Box(
                   modifier =
                     Modifier
-                      .fillMaxWidth(0.35f)
+                      .fillMaxWidth()
                       .height(4.dp)
-                      .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+                      .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(2.dp)),
+                )
+                // Played progress bar
+                Box(
+                  modifier =
+                    Modifier
+                      .fillMaxWidth(0.42f)
+                      .height(4.dp)
+                      .background(resolvedSeekbarColor, RoundedCornerShape(2.dp)),
                 )
               }
 
@@ -210,42 +233,59 @@ fun TimelineTimeColorDialog(
           }
         }
 
-        // ── Target Switcher (Start Time vs End Time) ────────────────────────
+        // ── Target Switcher (Start Time vs Seekbar vs End Time) ──────────────
         SingleChoiceSegmentedButtonRow(
           modifier = Modifier.fillMaxWidth(),
         ) {
           SegmentedButton(
             selected = selectedTarget == TimelineTarget.START_TIME,
             onClick = { selectedTarget = TimelineTarget.START_TIME },
-            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
             icon = {
               Box(
                 modifier =
                   Modifier
-                    .size(12.dp)
+                    .size(10.dp)
                     .background(Color(startColorInt), CircleShape)
                     .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
               )
             },
           ) {
-            Text(stringResource(R.string.pref_timeline_start_time_color_label), fontSize = 13.sp)
+            Text(stringResource(R.string.pref_timeline_start_time_color_label), fontSize = 12.sp)
+          }
+
+          SegmentedButton(
+            selected = selectedTarget == TimelineTarget.SEEKBAR,
+            onClick = { selectedTarget = TimelineTarget.SEEKBAR },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+            icon = {
+              Box(
+                modifier =
+                  Modifier
+                    .size(10.dp)
+                    .background(resolvedSeekbarColor, CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+              )
+            },
+          ) {
+            Text(stringResource(R.string.pref_timeline_seekbar_color_label), fontSize = 12.sp)
           }
 
           SegmentedButton(
             selected = selectedTarget == TimelineTarget.END_TIME,
             onClick = { selectedTarget = TimelineTarget.END_TIME },
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
             icon = {
               Box(
                 modifier =
                   Modifier
-                    .size(12.dp)
+                    .size(10.dp)
                     .background(Color(endColorInt), CircleShape)
                     .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
               )
             },
           ) {
-            Text(stringResource(R.string.pref_timeline_end_time_color_label), fontSize = 13.sp)
+            Text(stringResource(R.string.pref_timeline_end_time_color_label), fontSize = 12.sp)
           }
         }
 
@@ -261,12 +301,24 @@ fun TimelineTimeColorDialog(
               style = MaterialTheme.typography.labelLarge,
               color = MaterialTheme.colorScheme.primary,
             )
-            Text(
-              text = toHexRgbString(activeColor),
-              style = MaterialTheme.typography.labelMedium,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              if (selectedTarget == TimelineTarget.SEEKBAR && seekbarColorInt != 0) {
+                SuggestionChip(
+                  onClick = { playerPreferences.seekbarProgressColor.set(0) },
+                  label = { Text(stringResource(R.string.pref_timeline_color_theme_default), fontSize = 11.sp) },
+                  colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                )
+              }
+              Text(
+                text = toHexRgbString(activeColor),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
           }
 
           FlowRow(
@@ -350,6 +402,7 @@ fun TimelineTimeColorDialog(
       TextButton(
         onClick = {
           playerPreferences.timelineStartTimeColor.set(0xFFFFFFFF.toInt())
+          playerPreferences.seekbarProgressColor.set(0)
           playerPreferences.timelineEndTimeColor.set(0xFFFFFFFF.toInt())
         },
       ) {

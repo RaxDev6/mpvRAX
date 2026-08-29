@@ -85,7 +85,7 @@ class PlaybackProperty<T> internal constructor(
 @Suppress("TooManyFunctions")
 object PlaybackSession : MPVLib.EventObserver {
   private const val TAG = "PlaybackSession"
-  private const val SEEK_AUDIO_RESTORE_DELAY_MS = 60L
+  private const val SEEK_AUDIO_RESTORE_DELAY_MS = 0L
   private const val SEEK_AUDIO_FALLBACK_RESTORE_MS = 750L
   private const val PLAYBACK_TRANSITION_AUDIO_RESTORE_DELAY_MS = 180L
   private const val AMBIENT_SHADER_PREFIX = "ambient_"
@@ -136,6 +136,7 @@ object PlaybackSession : MPVLib.EventObserver {
   private val auxiliaryNetworkStreams = linkedMapOf<String, NetworkStreamRegistration>()
   private var suspendedVideoTrack: SuspendedVideoTrack? = null
   private var desiredPaused = true
+  private var userMuted = false
   private var seekAudioGuardToken = 0L
   private var seekAudioGuardPreviousMute: Boolean? = null
   private var playbackTransitionAudioGuardToken = 0L
@@ -321,8 +322,8 @@ object PlaybackSession : MPVLib.EventObserver {
       // Stop/quit must silence the native audio output before its decoder/output queues are torn
       // down. Restoring a seek guard's mute state before stop previously let a short buffered tail
       // escape after the Activity had already disappeared.
-      clearSeekAudioGuardLocked(restoreMute = true)
-      beginPlaybackTransitionAudioGuardLocked()
+      clearSeekAudioGuardLocked(restoreMute = false)
+      beginPlaybackTransitionAudioGuardLocked(isNewMediaLoad = false)
       runCatching { MPVLib.setPropertyBoolean("pause", true) }
       runCatching { MPVLib.command("stop") }
 
@@ -523,7 +524,8 @@ object PlaybackSession : MPVLib.EventObserver {
       // A saved video-track id belongs to the outgoing file only. Never carry it into a new load.
       suspendedVideoTrack = null
       desiredPaused = false
-      clearSeekAudioGuardLocked(restoreMute = true)
+      userMuted = false
+      clearSeekAudioGuardLocked(restoreMute = false)
 
       // Keep replacement/startup audio muted until mpv has restarted cleanly. FILE_LOADED can be
       // followed by saved-position and audio-track restoration; without this guard tiny fragments
@@ -666,11 +668,15 @@ object PlaybackSession : MPVLib.EventObserver {
       }
       updateState { it.copy(paused = value) }
       propBoolean.emit(property, value)
-    } else if (property == "mute" && playbackTransitionAudioGuardPreviousMute != null) {
-      // A user mute/unmute action during startup/teardown should update the value that will be
-      // restored, but must not open the guard and leak transition audio immediately.
-      playbackTransitionAudioGuardPreviousMute = value
-      MPVLib.setPropertyBoolean("mute", true)
+    } else if (property == "mute") {
+      userMuted = value
+      if (playbackTransitionAudioGuardPreviousMute != null || seekAudioGuardPreviousMute != null) {
+        // Audio guard is active; keep hardware muted during transition, but record user intent
+        MPVLib.setPropertyBoolean("mute", true)
+      } else {
+        MPVLib.setPropertyBoolean("mute", value)
+      }
+      propBoolean.emit("mute", value)
     } else {
       MPVLib.setPropertyBoolean(property, value)
     }
@@ -913,9 +919,9 @@ object PlaybackSession : MPVLib.EventObserver {
     if (_state.value.paused || _state.value.phase !in setOf(PlaybackPhase.READY, PlaybackPhase.BACKGROUND)) return
 
     if (seekAudioGuardPreviousMute == null) {
-      val wasMuted = MPVLib.getPropertyBoolean("mute") ?: false
-      seekAudioGuardPreviousMute = wasMuted
-      if (!wasMuted) runCatching { MPVLib.setPropertyBoolean("mute", true) }
+      seekAudioGuardPreviousMute = userMuted
+      if (!userMuted) runCatching { MPVLib.setPropertyBoolean("mute", true) }
+      Log.d(TAG, "[PlaybackSession] beginSeekAudioGuard (userMuted=$userMuted)")
     }
 
     seekAudioGuardToken++
@@ -937,11 +943,13 @@ object PlaybackSession : MPVLib.EventObserver {
   }
 
   private fun clearSeekAudioGuardLocked(restoreMute: Boolean) {
-    val previousMute = seekAudioGuardPreviousMute
+    val wasArmed = seekAudioGuardPreviousMute != null
     seekAudioGuardPreviousMute = null
     seekAudioGuardToken++
-    if (restoreMute && initialized && previousMute != null) {
-      runCatching { MPVLib.setPropertyBoolean("mute", previousMute) }
+    if (restoreMute && initialized) {
+      val targetMute = if (playbackTransitionAudioGuardPreviousMute != null) true else userMuted
+      runCatching { MPVLib.setPropertyBoolean("mute", targetMute) }
+      Log.d(TAG, "[PlaybackSession] clearSeekAudioGuard (restored mute=$targetMute, wasArmed=$wasArmed)")
     }
   }
 
@@ -952,14 +960,14 @@ object PlaybackSession : MPVLib.EventObserver {
    */
   private fun beginPlaybackTransitionAudioGuardLocked(isNewMediaLoad: Boolean = false) {
     if (isNewMediaLoad) {
-      // For a new media load, start unmuted by default unless the user explicitly toggled mute.
-      // We must NEVER inherit a previous teardown mute state (mute=true) as the target restore value.
+      userMuted = false
       playbackTransitionAudioGuardPreviousMute = false
     } else if (playbackTransitionAudioGuardPreviousMute == null) {
-      playbackTransitionAudioGuardPreviousMute = MPVLib.getPropertyBoolean("mute") ?: false
+      playbackTransitionAudioGuardPreviousMute = userMuted
     }
     runCatching { MPVLib.setPropertyBoolean("mute", true) }
     playbackTransitionAudioGuardToken++
+    Log.d(TAG, "[PlaybackSession] beginPlaybackTransitionAudioGuard (isNewMediaLoad=$isNewMediaLoad, userMuted=$userMuted)")
   }
 
   private fun schedulePlaybackTransitionAudioGuardRestoreLocked(delayMs: Long) {
@@ -977,12 +985,13 @@ object PlaybackSession : MPVLib.EventObserver {
   }
 
   private fun clearPlaybackTransitionAudioGuardLocked(restoreMute: Boolean) {
-    val previousMute = playbackTransitionAudioGuardPreviousMute
+    val wasArmed = playbackTransitionAudioGuardPreviousMute != null
     playbackTransitionAudioGuardPreviousMute = null
     playbackTransitionAudioGuardToken++
     if (restoreMute && initialized) {
-      val targetMute = previousMute ?: false
+      val targetMute = if (seekAudioGuardPreviousMute != null) true else userMuted
       runCatching { MPVLib.setPropertyBoolean("mute", targetMute) }
+      Log.d(TAG, "[PlaybackSession] clearPlaybackTransitionAudioGuard (restored mute=$targetMute, wasArmed=$wasArmed)")
     }
   }
 

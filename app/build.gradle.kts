@@ -47,17 +47,17 @@ android {
 
   signingConfigs {
     create("release") {
-      if (!keystoreProperties.isEmpty) {
-        val storeFilePath = keystoreProperties.getProperty("storeFile")
-        if (storeFilePath != null && storeFilePath.isNotEmpty()) {
-          storeFile = file(storeFilePath)
-          storePassword = keystoreProperties.getProperty("storePassword")
-          keyAlias = keystoreProperties.getProperty("keyAlias")
-          keyPassword = keystoreProperties.getProperty("keyPassword")
+        if (!keystoreProperties.isEmpty()) {
+            val storeFilePath = keystoreProperties.getProperty("storeFile")
+            if (storeFilePath != null && storeFilePath.isNotEmpty()) {
+                storeFile = file(storeFilePath)
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
         }
-      }
     }
-  }
+}
 
   defaultConfig {
     applicationId = "app.mpvrax.player"

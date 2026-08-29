@@ -66,9 +66,10 @@ import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.NotificationStyle
 import app.gyrolet.mpvrx.ui.player.PlayerOrientation
 import app.gyrolet.mpvrx.ui.player.SeekSensitivity
+import app.gyrolet.mpvrx.ui.player.controls.components.sheets.formatSpeed
+import app.gyrolet.mpvrx.ui.player.controls.components.sheets.toFixed
 import app.gyrolet.mpvrx.ui.player.screenshot.ScreenshotFormat
 import app.gyrolet.mpvrx.ui.preferences.components.SwitchPreference
-import app.gyrolet.mpvrx.ui.preferences.components.TimelineTimeColorDialog
 import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.LocalShowSettingsBackArrow
 import app.gyrolet.mpvrx.ui.utils.popSafely
@@ -153,6 +154,40 @@ object PlayerPreferencesScreen : Screen {
                 valueToText = { AnnotatedString(resources.getString(it.titleRes)) },
                 title = { Text(stringResource(R.string.pref_player_orientation)) },
                 summary = { Text(stringResource(orientation.titleRes), color = MaterialTheme.colorScheme.outline) },
+              )
+
+              PreferenceDivider()
+
+              Preference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_speed_dialer_title),
+                title = { Text(stringResource(R.string.pref_speed_dialer_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_speed_dialer_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                onClick = { backstack.add(SpeedDialerScreen) },
+              )
+
+              PreferenceDivider()
+
+              val defaultSpeed by preferences.defaultSpeed.collectAsState()
+              val snappedSpeed = remember(defaultSpeed) { ((defaultSpeed * 20).roundToInt() / 20f).coerceIn(PlayerPreferences.MIN_SPEED, PlayerPreferences.MAX_SPEED) }
+              SliderPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_default_playback_speed_title),
+                value = snappedSpeed,
+                onValueChange = { preferences.defaultSpeed.set(((it * 20).roundToInt() / 20f).toFixed(2)) },
+                title = { Text(stringResource(R.string.pref_default_playback_speed_title)) },
+                valueRange = PlayerPreferences.MIN_SPEED..PlayerPreferences.MAX_SPEED,
+                summary = {
+                  Text(
+                    formatSpeed(snappedSpeed),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                onSliderValueChange = { preferences.defaultSpeed.set(((it * 20).roundToInt() / 20f).toFixed(2)) },
+                sliderValue = snappedSpeed,
               )
 
               PreferenceDivider()
@@ -505,52 +540,6 @@ object PlayerPreferencesScreen : Screen {
                 title = { Text(stringResource(R.string.pref_player_seeking_sensitivity_title)) },
                 summary = { Text(stringResource(seekSensitivity.titleRes), color = MaterialTheme.colorScheme.outline) },
               )
-
-              PreferenceDivider()
-
-              var showTimelineColorDialog by remember { mutableStateOf(false) }
-              val startTimeColor by preferences.timelineStartTimeColor.collectAsState()
-              val endTimeColor by preferences.timelineEndTimeColor.collectAsState()
-
-              Preference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_timeline_time_text_color_title),
-                title = { Text(stringResource(R.string.pref_timeline_time_text_color_title)) },
-                summary = {
-                  Text(
-                    stringResource(R.string.pref_timeline_time_text_color_summary),
-                    color = MaterialTheme.colorScheme.outline,
-                  )
-                },
-                icon = {
-                  Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Box(
-                      modifier =
-                        Modifier
-                          .size(18.dp)
-                          .background(Color(startTimeColor), CircleShape)
-                          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                    )
-                    Box(
-                      modifier =
-                        Modifier
-                          .size(18.dp)
-                          .background(Color(endTimeColor), CircleShape)
-                          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                    )
-                  }
-                },
-                onClick = { showTimelineColorDialog = true },
-              )
-
-              if (showTimelineColorDialog) {
-                TimelineTimeColorDialog(
-                  playerPreferences = preferences,
-                  onDismiss = { showTimelineColorDialog = false },
-                )
-              }
 
               PreferenceDivider()
 

@@ -176,6 +176,8 @@
   <string name="pref_player_seek_preview_thumbfast_title">Использовать предпросмотр перемотки ThumbFast</string>
   <string name="pref_player_seek_preview_thumbfast_summary">Показывать быструю миниатюру при перетаскивании. Отключите для старого режима перемотки прямого эфира.</string>
   <string name="pref_player_close_after_eof">Закрывать после окончания воспроизведения</string>
+  <string name="pref_default_playback_speed_title">Скорость воспроизведения по умолчанию</string>
+  <string name="pref_default_playback_speed_summary">Установить скорость по умолчанию для воспроизведения</string>
   <string name="pref_player_remember_brightness">Запоминать яркость экрана</string>
   <string name="pref_player_gestures">Жесты</string>
   <string name="pref_player_gestures_brightness">Жесты яркости</string>
@@ -444,7 +446,8 @@
   <string name="player_sheets_stats_page_5_desc">Список дорожек. Сведения о видео-, аудио- и субтитровых дорожках.</string>
   <string name="player_aspect_fit">По размеру экрана</string>
   <string name="player_aspect_crop">Обрезать</string>
-  <string name="player_aspect_stretch">Растянуть</string>
+  <string name="player_aspect_stretch_vertical">Растянуть по вертикали</string>
+  <string name="player_aspect_stretch_horizontal">Растянуть по горизонтали</string>
   <string name="crash_screen_title">Упс</string>
   <string name="crash_screen_subtitle">Похоже, в %s произошла непредвиденная ошибка. Попробуйте поделиться журналами сбоя в задаче GitHub.</string>
   <string name="crash_screen_logs_title">Журналы сбоя:</string>

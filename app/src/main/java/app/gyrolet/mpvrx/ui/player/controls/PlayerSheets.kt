@@ -72,11 +72,6 @@ fun PlayerSheets(
   speed: Float,
   speedPresets: List<Float>,
   onSpeedChange: (Float) -> Unit,
-  onAddSpeedPreset: (Float) -> Unit,
-  onRemoveSpeedPreset: (Float) -> Unit,
-  onResetSpeedPresets: () -> Unit,
-  onMakeDefaultSpeed: (Float) -> Unit,
-  onResetDefaultSpeed: () -> Unit,
   // More sheet
   sleepTimerTimeRemaining: Int,
   onStartSleepTimer: (Int) -> Unit,
@@ -356,14 +351,9 @@ fun PlayerSheets(
 
     Sheets.PlaybackSpeed -> {
       PlaybackSpeedSheet(
-        speed,
-        onSpeedChange = onSpeedChange,
+        speed = speed,
         speedPresets = speedPresets,
-        onAddSpeedPreset = onAddSpeedPreset,
-        onRemoveSpeedPreset = onRemoveSpeedPreset,
-        onResetPresets = onResetSpeedPresets,
-        onMakeDefault = onMakeDefaultSpeed,
-        onResetDefault = onResetDefaultSpeed,
+        onSpeedChange = onSpeedChange,
         onDismissRequest = onDismissRequest,
       )
     }
@@ -432,7 +422,13 @@ fun PlayerSheets(
         onPause = viewModel::pause,
         onUnpause = viewModel::unpause,
         onPauseUnpause = viewModel::pauseUnpause,
-        onSeekTo = { position, _ -> viewModel.seekTo(position) },
+        onSeekTo = { position, isFinal ->
+          if (isFinal) {
+            viewModel.seekTo(position.toDouble(), fast = false)
+          } else {
+            viewModel.previewSeekTo(position.toDouble())
+          }
+        },
         onDismissRequest = onDismissRequest,
       )
     }

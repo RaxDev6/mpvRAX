@@ -130,7 +130,7 @@ class ThumbnailRepository(
       ongoingOperations[key]?.let { return@withContext it.await() }
 
       val candidate =
-        async(start = CoroutineStart.LAZY) {
+        repositoryScope.async {
           getCachedThumbnail(video, widthPx, heightPx)?.let { cached ->
             synchronized(memoryCache) {
               memoryCache.put(key, cached)
@@ -168,7 +168,6 @@ class ThumbnailRepository(
           owned.invokeOnCompletion {
             ongoingOperations.remove(key, owned)
           }
-          owned.start()
         }
 
       operation.await()

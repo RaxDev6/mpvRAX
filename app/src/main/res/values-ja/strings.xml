@@ -176,6 +176,8 @@
   <string name="pref_player_seek_preview_thumbfast_title">ThumbFastシークプレビューを使用</string>
   <string name="pref_player_seek_preview_thumbfast_summary">シーク中に高速なサムネイル吹き出しを表示します。従来のライブ動画シークではオフにしてください。</string>
   <string name="pref_player_close_after_eof">再生終了後に閉じる</string>
+  <string name="pref_default_playback_speed_title">デフォルトの再生速度</string>
+  <string name="pref_default_playback_speed_summary">メディア再生のデフォルト速度を設定</string>
   <string name="pref_player_remember_brightness">画面の明るさを記憶</string>
   <string name="pref_player_gestures">ジェスチャー</string>
   <string name="pref_player_gestures_brightness">明るさジェスチャー</string>
@@ -444,7 +446,8 @@
   <string name="player_sheets_stats_page_5_desc">トラック一覧。動画、音声、字幕トラックの詳細。</string>
   <string name="player_aspect_fit">画面に合わせる</string>
   <string name="player_aspect_crop">切り抜き</string>
-  <string name="player_aspect_stretch">引き伸ばす</string>
+  <string name="player_aspect_stretch_vertical">垂直方向に引き伸ばす</string>
+  <string name="player_aspect_stretch_horizontal">水平方向に引き伸ばす</string>
   <string name="crash_screen_title">問題が発生しました</string>
   <string name="crash_screen_subtitle">%sで予期しないエラーが発生したようです。GitHubのIssueでクラッシュログを共有することをご検討ください。</string>
   <string name="crash_screen_logs_title">クラッシュログ：</string>

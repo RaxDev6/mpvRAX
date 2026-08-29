@@ -58,7 +58,7 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
       listOf(
         SettingsSearchListAnchor(titleRes = R.string.pref_appearance_title, itemIndex = 0),
         SettingsSearchListAnchor(titleRes = R.string.pref_appearance_amoled_mode_title, itemIndex = 1),
-        SettingsSearchListAnchor(titleRes = R.string.pref_appearance_system_font_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_appearance_app_font_title, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_appearance_unlimited_name_lines_title, itemIndex = 3),
         SettingsSearchListAnchor(titleRes = R.string.pref_appearance_show_unplayed_old_video_label_title, itemIndex = 3),
         SettingsSearchListAnchor(titleRes = R.string.pref_appearance_unplayed_old_video_days_title, itemIndex = 3),
@@ -83,6 +83,8 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
       listOf(
         SettingsSearchListAnchor(titleRes = R.string.pref_player, itemIndex = 0),
         SettingsSearchListAnchor(titleRes = R.string.pref_player_orientation, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_speed_dialer_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_default_playback_speed_title, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_player_save_position_on_quit, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_player_close_after_eof, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_player_remember_brightness, itemIndex = 1),
@@ -196,6 +198,10 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
         SettingsSearchListAnchor(titleRes = R.string.pref_advanced_clear_fonts_cache, itemIndex = 15),
         SettingsSearchListAnchor(titleRes = R.string.pref_advanced_verbose_logging_title, itemIndex = 17),
         SettingsSearchListAnchor(titleRes = R.string.pref_advanced_dump_logs_title, itemIndex = 17),
+      ),
+    SpeedDialerScreen to
+      listOf(
+        SettingsSearchListAnchor(titleRes = R.string.pref_speed_dialer_title, itemIndex = 0),
       ),
   )
 

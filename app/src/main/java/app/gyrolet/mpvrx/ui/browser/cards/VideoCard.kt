@@ -471,31 +471,25 @@ fun VideoCard(
                 )
               }
 
+              val qualityLabel = getVideoQualityLabel(video)
+              if (qualityLabel != null) {
+                Text(
+                  qualityLabel,
+                  style = MaterialTheme.typography.labelSmall,
+                  modifier =
+                    Modifier
+                      .background(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        AppShapeScale.small,
+                      ).padding(horizontal = 8.dp, vertical = 4.dp),
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+              }
+
               val fpsOnly = video.resolution.substringAfter("@", "")
               val hasFps = fpsOnly.isNotEmpty()
 
-              if (showResolutionChip && !video.isAudio) {
-                if (video.resolution != "--") {
-                  val displayResolution =
-                    if (showFramerateInResolution) {
-                      video.resolution
-                    } else {
-                      video.resolution.substringBefore("@")
-                    }
-
-                  Text(
-                    displayResolution,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier =
-                      Modifier
-                        .background(
-                          MaterialTheme.colorScheme.surfaceContainerHigh,
-                          AppShapeScale.small,
-                        ).padding(horizontal = 8.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                  )
-                }
-              } else if (showFramerateInResolution && hasFps) {
+              if (showFramerateInResolution && hasFps) {
                 Text(
                   "$fpsOnly FPS",
                   style = MaterialTheme.typography.labelSmall,
@@ -768,33 +762,27 @@ fun VideoCard(
                   color = MaterialTheme.colorScheme.onSurface,
                 )
               }
+
+              val qualityLabel = getVideoQualityLabel(video)
+              if (qualityLabel != null) {
+                Text(
+                  qualityLabel,
+                  style = MaterialTheme.typography.labelSmall,
+                  modifier =
+                    Modifier
+                      .background(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        AppShapeScale.small,
+                      ).padding(horizontal = 8.dp, vertical = 4.dp),
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+              }
+
               // Resolution and Framerate logic (List view)
               val fpsOnly = video.resolution.substringAfter("@", "")
               val hasFps = fpsOnly.isNotEmpty()
 
-              if (showResolutionChip && !video.isAudio) {
-                if (video.resolution != "--") {
-                  val displayResolution =
-                    if (showFramerateInResolution) {
-                      video.resolution
-                    } else {
-                      video.resolution.substringBefore("@")
-                    }
-
-                  Text(
-                    displayResolution,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier =
-                      Modifier
-                        .background(
-                          MaterialTheme.colorScheme.surfaceContainerHigh,
-                          AppShapeScale.small,
-                        ).padding(horizontal = 8.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                  )
-                }
-              } else if (showFramerateInResolution && hasFps) {
-                // Resolution is hidden, but framerate is enabled -> show only framerate
+              if (showFramerateInResolution && hasFps) {
                 Text(
                   "$fpsOnly FPS",
                   style = MaterialTheme.typography.labelSmall,
@@ -826,6 +814,81 @@ fun VideoCard(
         }
       }
     }
+  }
+}
+
+fun getVideoQualityLabel(video: Video): String? {
+  if (video.isAudio) return null
+  val w = video.width
+  val h = video.height
+  if (w > 0 && h > 0) {
+    val shortSide = minOf(w, h)
+    val longSide = maxOf(w, h)
+    return when {
+      longSide >= 7000 || shortSide >= 3800 -> "8K"
+      longSide >= 3600 || shortSide >= 2000 -> "4K"
+      longSide >= 2300 || shortSide >= 1300 -> "1440p"
+      longSide >= 1650 || shortSide >= 900 -> "1080p"
+      longSide >= 1100 || shortSide >= 650 -> "720p"
+      longSide >= 700 || shortSide >= 420 -> "480p"
+      longSide >= 500 || shortSide >= 300 -> "360p"
+      longSide >= 320 || shortSide >= 200 -> "240p"
+      shortSide in 1..199 -> "144p"
+      else -> null
+    }
+  }
+
+  val rawRes = video.resolution.substringBefore("@").trim()
+  if (rawRes.isBlank() || rawRes == "--") return null
+
+  if (rawRes.contains("x", ignoreCase = true)) {
+    val parts = rawRes.split("x", "X")
+    val parsedW = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: 0
+    val parsedH = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 0
+    if (parsedW > 0 && parsedH > 0) {
+      val shortSide = minOf(parsedW, parsedH)
+      val longSide = maxOf(parsedW, parsedH)
+      return when {
+        longSide >= 7000 || shortSide >= 3800 -> "8K"
+        longSide >= 3600 || shortSide >= 2000 -> "4K"
+        longSide >= 2300 || shortSide >= 1300 -> "1440p"
+        longSide >= 1650 || shortSide >= 900 -> "1080p"
+        longSide >= 1100 || shortSide >= 650 -> "720p"
+        longSide >= 700 || shortSide >= 420 -> "480p"
+        longSide >= 500 || shortSide >= 300 -> "360p"
+        longSide >= 320 || shortSide >= 200 -> "240p"
+        shortSide in 1..199 -> "144p"
+        else -> null
+      }
+    }
+  }
+
+  val heightOnly = rawRes.removeSuffix("p").removeSuffix("P").toIntOrNull()
+  if (heightOnly != null && heightOnly > 0) {
+    return when {
+      heightOnly >= 3800 -> "8K"
+      heightOnly >= 2000 -> "4K"
+      heightOnly >= 1300 -> "1440p"
+      heightOnly >= 900 -> "1080p"
+      heightOnly >= 650 -> "720p"
+      heightOnly >= 420 -> "480p"
+      heightOnly >= 300 -> "360p"
+      heightOnly >= 200 -> "240p"
+      else -> "144p"
+    }
+  }
+
+  return when {
+    rawRes.startsWith("4320p", ignoreCase = true) -> "8K"
+    rawRes.startsWith("2160p", ignoreCase = true) || rawRes.equals("4K", ignoreCase = true) -> "4K"
+    rawRes.startsWith("1440p", ignoreCase = true) || rawRes.startsWith("2K", ignoreCase = true) -> "1440p"
+    rawRes.startsWith("1080p", ignoreCase = true) || rawRes.startsWith("FHD", ignoreCase = true) -> "1080p"
+    rawRes.startsWith("720p", ignoreCase = true) || rawRes.startsWith("HD", ignoreCase = true) -> "720p"
+    rawRes.startsWith("480p", ignoreCase = true) || rawRes.startsWith("SD", ignoreCase = true) -> "480p"
+    rawRes.startsWith("360p", ignoreCase = true) -> "360p"
+    rawRes.startsWith("240p", ignoreCase = true) -> "240p"
+    rawRes.endsWith("p", ignoreCase = true) -> rawRes
+    else -> null
   }
 }
 

@@ -176,6 +176,8 @@
   <string name="pref_player_seek_preview_thumbfast_title">Usar vista previa de búsqueda ThumbFast</string>
   <string name="pref_player_seek_preview_thumbfast_summary">Mostrar una burbuja rápida de miniatura al arrastrar. Desactívala para la búsqueda clásica en vídeo en directo.</string>
   <string name="pref_player_close_after_eof">Cerrar al finalizar la reproducción</string>
+  <string name="pref_default_playback_speed_title">Velocidad de reproducción predeterminada</string>
+  <string name="pref_default_playback_speed_summary">Establecer la velocidad predeterminada para la reproducción</string>
   <string name="pref_player_remember_brightness">Recordar el brillo de la pantalla</string>
   <string name="pref_player_gestures">Gestos</string>
   <string name="pref_player_gestures_brightness">Gestos de brillo</string>
@@ -444,7 +446,8 @@ Siguiente: NEXT</string>
   <string name="player_sheets_stats_page_5_desc">Lista de pistas. Detalles de las pistas de vídeo, audio y subtítulos.</string>
   <string name="player_aspect_fit">Ajustar a pantalla</string>
   <string name="player_aspect_crop">Recortar</string>
-  <string name="player_aspect_stretch">Estirar</string>
+  <string name="player_aspect_stretch_vertical">Estirar verticalmente</string>
+  <string name="player_aspect_stretch_horizontal">Estirar horizontalmente</string>
   <string name="crash_screen_title">Vaya</string>
   <string name="crash_screen_subtitle">Parece que %s sufrió un error inesperado. Considera compartir los registros del fallo en una incidencia de GitHub.</string>
   <string name="crash_screen_logs_title">Registros del fallo:</string>

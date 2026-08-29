@@ -1,12 +1,22 @@
 import sys, os, urllib.request
 
-# Argument 1: Native Library Directory (passed from Java)
-native_lib_dir = sys.argv[1] if len(sys.argv) > 1 else ""
+# Argument 1: Native Library Directory or channel
+# Argument 2: Channel ("stable" or "nightly") if provided
+channel = "stable"
+if len(sys.argv) > 2:
+    channel = sys.argv[2].lower()
+elif len(sys.argv) > 1 and sys.argv[1].lower() in ("nightly", "stable", "master"):
+    channel = sys.argv[1].lower()
 
 # scriptdest is the path for a legacy wrapper if needed
 scriptdest = "../youtube-dl.sh"
 name = "yt-dlp"
-url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+if channel == "nightly":
+    url = "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp"
+elif channel == "master":
+    url = "https://github.com/yt-dlp/yt-dlp-master-builds/releases/latest/download/yt-dlp"
+else:
+    url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
 
 # Clean up old files first
 for path in (scriptdest, "youtube-dl", name):
@@ -15,9 +25,11 @@ for path in (scriptdest, "youtube-dl", name):
     except:
         pass
 
-print("Downloading '{}' to '{}'...".format(url, name))
+print("Downloading {} channel from '{}' to '{}'...".format(channel, url, name))
 try:
-    # Use a real browser user-agent for download
+    # Use a real browser user-agent and 30s timeout
+    import socket
+    socket.setdefaulttimeout(30.0)
     opener = urllib.request.build_opener()
     opener.addheaders = [('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36')]
     urllib.request.install_opener(opener)

@@ -17,9 +17,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.view.KeyEvent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -713,6 +715,10 @@ class MediaPlaybackService :
   }
 
   private fun handleMediaPreviousAction() {
+    if (PlaybackSession.hasPrevious()) {
+      playPreviousFromSession()
+      return
+    }
     when (gesturePreferences.mediaPreviousGesture.get()) {
       SingleActionGesture.Seek -> seekByConfiguredInterval(direction = -1)
       SingleActionGesture.PlayPause -> togglePlaybackFromNotification()
@@ -722,6 +728,9 @@ class MediaPlaybackService :
   }
 
   private fun handleMediaNextAction() {
+    if (PlaybackSession.hasNext()) {
+      if (playNextFromSession()) return
+    }
     when (gesturePreferences.mediaNextGesture.get()) {
       SingleActionGesture.Seek -> seekByConfiguredInterval(direction = 1)
       SingleActionGesture.PlayPause -> togglePlaybackFromNotification()
@@ -946,8 +955,26 @@ class MediaPlaybackService :
   }
 
   private fun setupMediaSession() {
+    val mediaButtonReceiverComponent = ComponentName(this, MediaButtonReceiver::class.java)
+    val mediaButtonIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+      component = mediaButtonReceiverComponent
+    }
+    val mediaButtonPendingIntent =
+      PendingIntent.getBroadcast(
+        this,
+        0,
+        mediaButtonIntent,
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+      )
+
     mediaSession =
-      MediaSessionCompat(this, TAG).apply {
+      MediaSessionCompat(this, TAG, mediaButtonReceiverComponent, mediaButtonPendingIntent).apply {
+        setMediaButtonReceiver(mediaButtonPendingIntent)
+        setFlags(
+          MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
+            MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS or
+            MediaSessionCompat.FLAG_HANDLES_QUEUE_COMMANDS,
+        )
         setCallback(
           object : MediaSessionCompat.Callback() {
             override fun onPlay() {
@@ -967,12 +994,12 @@ class MediaPlaybackService :
 
             override fun onSkipToNext() {
               Log.d(TAG, "onSkipToNext called")
-              playNextFromSession()
+              handleMediaNextAction()
             }
 
             override fun onSkipToPrevious() {
               Log.d(TAG, "onSkipToPrevious called")
-              playPreviousFromSession()
+              handleMediaPreviousAction()
             }
 
             override fun onFastForward() {
@@ -1019,6 +1046,59 @@ class MediaPlaybackService :
                 PlaybackStateCompat.SHUFFLE_MODE_NONE -> PlaybackSession.setShuffleEnabled(false)
                 PlaybackStateCompat.SHUFFLE_MODE_ALL -> PlaybackSession.setShuffleEnabled(true)
               }
+            }
+
+            override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
+              val keyEvent =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                  mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                } else {
+                  @Suppress("DEPRECATION")
+                  mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                }
+              if (keyEvent != null && keyEvent.action == KeyEvent.ACTION_DOWN) {
+                when (keyEvent.keyCode) {
+                  KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                    onPlay()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    onPause()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                  KeyEvent.KEYCODE_HEADSETHOOK -> {
+                    val isPaused = PlaybackSession.getPropertyBoolean("pause") != false
+                    handleMediaPlayAction(shouldPlay = isPaused)
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                    onSkipToNext()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                    onSkipToPrevious()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+                  KeyEvent.KEYCODE_MEDIA_STEP_FORWARD,
+                  KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> {
+                    onFastForward()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_REWIND,
+                  KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD,
+                  KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> {
+                    onRewind()
+                    return true
+                  }
+                  KeyEvent.KEYCODE_MEDIA_STOP -> {
+                    onStop()
+                    return true
+                  }
+                }
+              }
+              return super.onMediaButtonEvent(mediaButtonEvent)
             }
           },
         )
@@ -1709,9 +1789,15 @@ class MediaPlaybackService :
   ): Int =
     runCatching {
       when (val value = PlaybackSession.getPropertyString(property)) {
-        null -> fallback
+        null, "auto" -> {
+          val selectedId = getTrackSelectionId(property)
+          if (selectedId > 0) selectedId else fallback
+        }
         "no" -> -1
-        else -> value.toIntOrNull() ?: fallback
+        else -> value.toIntOrNull() ?: run {
+          val selectedId = getTrackSelectionId(property)
+          if (selectedId > 0) selectedId else fallback
+        }
       }
     }.getOrDefault(fallback)
 

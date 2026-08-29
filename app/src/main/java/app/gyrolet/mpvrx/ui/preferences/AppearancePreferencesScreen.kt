@@ -16,10 +16,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -73,7 +76,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import app.gyrolet.mpvrx.preferences.AppFont
+import app.gyrolet.mpvrx.ui.theme.getFontFamily
 import me.zhanghai.compose.preference.ListPreference
+import me.zhanghai.compose.preference.Preference
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.SliderPreference
 import org.koin.compose.koinInject
@@ -314,26 +326,35 @@ object AppearancePreferencesScreen : Screen {
 
                   PreferenceDivider()
 
-                  val useSystemFont by preferences.useSystemFont.collectAsState()
-                  SwitchPreference(
-                    modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_system_font_title),
-                    value = useSystemFont,
-                    onValueChange = preferences.useSystemFont::set,
+                  var isFontDialogOpen by rememberSaveable { mutableStateOf(false) }
+                  val currentAppFont by preferences.appFont.collectAsState()
+
+                  Preference(
+                    modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_app_font_title),
                     title = {
                       Text(
-                        text = stringResource(id = R.string.pref_appearance_system_font_title),
+                        text = stringResource(id = R.string.pref_appearance_app_font_title),
                       )
                     },
                     summary = {
                       Text(
-                        text =
-                          stringResource(
-                            id = R.string.pref_appearance_system_font_summary,
-                          ),
+                        text = currentAppFont.title,
                         color = MaterialTheme.colorScheme.outline,
                       )
                     },
+                    onClick = { isFontDialogOpen = true },
                   )
+
+                  if (isFontDialogOpen) {
+                    AppFontSelectionDialog(
+                      selectedFont = currentAppFont,
+                      onSelectFont = { font ->
+                        preferences.appFont.set(font)
+                        isFontDialogOpen = false
+                      },
+                      onDismiss = { isFontDialogOpen = false },
+                    )
+                  }
                 }
               }
             }
@@ -951,4 +972,71 @@ object AppearancePreferencesScreen : Screen {
       }
     }
   }
+}
+
+@Composable
+fun AppFontSelectionDialog(
+  selectedFont: AppFont,
+  onSelectFont: (AppFont) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = {
+      Text(
+        text = stringResource(id = R.string.pref_appearance_app_font_title),
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+      )
+    },
+    text = {
+      LazyColumn(
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        items(AppFont.entries.toTypedArray()) { font ->
+          val isSelected = font == selectedFont
+          val fontFamily = remember(font) { font.getFontFamily() }
+
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { onSelectFont(font) }
+                .padding(vertical = 10.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            RadioButton(
+              selected = isSelected,
+              onClick = { onSelectFont(font) },
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+              modifier = Modifier.weight(1f),
+            ) {
+              Text(
+                text = font.title,
+                fontFamily = fontFamily,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+              )
+              Spacer(modifier = Modifier.height(2.dp))
+              Text(
+                text = font.previewText,
+                fontFamily = fontFamily,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+              )
+            }
+          }
+        }
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = onDismiss) {
+        Text(text = stringResource(id = android.R.string.cancel))
+      }
+    },
+  )
 }

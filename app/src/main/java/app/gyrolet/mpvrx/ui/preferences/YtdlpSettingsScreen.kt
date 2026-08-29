@@ -94,24 +94,33 @@ object YtdlpSettingsScreen : Screen {
 
     val ytdlDir = remember { YtdlpManager.getYtdlDir(context) }
     var hasYtdlp by remember { mutableStateOf(File(ytdlDir, "yt-dlp").exists()) }
+    var installedVersion by remember { mutableStateOf<String?>(null) }
+    var downloadProgressPercent by remember { mutableStateOf(-1f) }
+    var downloadStatusText by remember { mutableStateOf("") }
 
-    LaunchedEffect(isRunning) {
+    LaunchedEffect(isRunning, hasYtdlp) {
       if (!isRunning) {
         hasYtdlp = File(ytdlDir, "yt-dlp").exists()
+        if (hasYtdlp) {
+          installedVersion = YtdlpManager.getInstalledVersion(context)
+        } else {
+          installedVersion = null
+        }
       }
     }
 
     val ytdlpInfo =
-      remember(hasYtdlp) {
+      remember(hasYtdlp, installedVersion) {
         if (hasYtdlp) {
           val size =
             try {
               val f = File(ytdlDir, "yt-dlp")
-              if (f.exists()) " (${f.length() / 1024 / 1024} MB)" else ""
+              if (f.exists()) " • ${f.length() / 1024 / 1024} MB" else ""
             } catch (_: Exception) {
               ""
             }
-          "Installed$size"
+          val ver = installedVersion?.let { "v$it" } ?: "Installed"
+          "$ver$size"
         } else {
           "Not Configured"
         }
@@ -207,7 +216,8 @@ object YtdlpSettingsScreen : Screen {
                 Text(
                   text =
                     if (hasYtdlp) {
-                      "Subprocess active and ready for streaming"
+                      installedVersion?.let { "Ready for stream extraction (v$it)" }
+                        ?: "Subprocess active and ready for streaming"
                     } else {
                       "Engine missing. Please run installation below."
                     },
@@ -270,6 +280,41 @@ object YtdlpSettingsScreen : Screen {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
 
+              if (isRunning && downloadStatusText.isNotBlank()) {
+                Column(
+                  modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                  ) {
+                    Text(
+                      text = downloadStatusText,
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.primary,
+                      fontWeight = FontWeight.Medium,
+                    )
+                    if (downloadProgressPercent >= 0) {
+                      Text(
+                        text = "${downloadProgressPercent.toInt()}%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                      )
+                    }
+                  }
+                  if (downloadProgressPercent >= 0) {
+                    LinearProgressIndicator(
+                      progress = { downloadProgressPercent / 100f },
+                      modifier = Modifier.fillMaxWidth(),
+                    )
+                  } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                  }
+                }
+              }
+
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -278,8 +323,33 @@ object YtdlpSettingsScreen : Screen {
                   onClick = {
                     scope.launch {
                       isRunning = true
-                      YtdlpManager.runInstall(context) {}
+                      downloadProgressPercent = -1f
+                      downloadStatusText = "Starting download..."
+                      val success =
+                        YtdlpManager.runInstall(
+                          context,
+                          onProgress = { p, s ->
+                            downloadProgressPercent = p
+                            downloadStatusText = s
+                          },
+                        )
                       isRunning = false
+                      if (success) {
+                        hasYtdlp = true
+                        val ver = YtdlpManager.getInstalledVersion(context)
+                        installedVersion = ver
+                        android.widget.Toast.makeText(
+                          context,
+                          "yt-dlp Stable installed successfully${ver?.let { " (v$it)" } ?: ""}!",
+                          android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                      } else {
+                        android.widget.Toast.makeText(
+                          context,
+                          "Failed to install yt-dlp Stable. Check network connection.",
+                          android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                      }
                     }
                   },
                   enabled = !isRunning,
@@ -303,8 +373,33 @@ object YtdlpSettingsScreen : Screen {
                   onClick = {
                     scope.launch {
                       isRunning = true
-                      YtdlpManager.runUpdate(context) {}
+                      downloadProgressPercent = -1f
+                      downloadStatusText = "Checking for update..."
+                      val success =
+                        YtdlpManager.runUpdate(
+                          context,
+                          onProgress = { p, s ->
+                            downloadProgressPercent = p
+                            downloadStatusText = s
+                          },
+                        )
                       isRunning = false
+                      if (success) {
+                        hasYtdlp = true
+                        val ver = YtdlpManager.getInstalledVersion(context)
+                        installedVersion = ver
+                        android.widget.Toast.makeText(
+                          context,
+                          "yt-dlp Stable updated successfully${ver?.let { " (v$it)" } ?: ""}!",
+                          android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                      } else {
+                        android.widget.Toast.makeText(
+                          context,
+                          "Failed to update yt-dlp. Check network connection.",
+                          android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                      }
                     }
                   },
                   enabled = !isRunning && hasYtdlp,
@@ -331,11 +426,36 @@ object YtdlpSettingsScreen : Screen {
                 onClick = {
                   scope.launch {
                     isRunning = true
-                    YtdlpManager.runUpdateToNightly(context) {}
+                    downloadProgressPercent = -1f
+                    downloadStatusText = "Downloading Nightly build..."
+                    val success =
+                      YtdlpManager.runUpdateToNightly(
+                        context,
+                        onProgress = { p, s ->
+                          downloadProgressPercent = p
+                          downloadStatusText = s
+                        },
+                      )
                     isRunning = false
+                    if (success) {
+                      hasYtdlp = true
+                      val ver = YtdlpManager.getInstalledVersion(context)
+                      installedVersion = ver
+                      android.widget.Toast.makeText(
+                        context,
+                        "yt-dlp Nightly installed successfully${ver?.let { " (v$it)" } ?: ""}!",
+                        android.widget.Toast.LENGTH_SHORT,
+                      ).show()
+                    } else {
+                      android.widget.Toast.makeText(
+                        context,
+                        "Failed to install yt-dlp Nightly. Check network connection.",
+                        android.widget.Toast.LENGTH_LONG,
+                      ).show()
+                    }
                   }
                 },
-                enabled = !isRunning && hasYtdlp,
+                enabled = !isRunning,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 colors =

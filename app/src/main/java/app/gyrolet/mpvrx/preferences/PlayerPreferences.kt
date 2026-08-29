@@ -21,6 +21,8 @@ import app.gyrolet.mpvrx.ui.player.SeekSensitivity
 import app.gyrolet.mpvrx.ui.player.VideoAspect
 import app.gyrolet.mpvrx.ui.player.VideoOpenAnimation
 import app.gyrolet.mpvrx.ui.player.screenshot.ScreenshotFormat
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 enum class IntroSegmentProvider(
   val displayName: String,
@@ -50,12 +52,19 @@ class PlayerPreferences(
   val showDoubleTapOvals = preferenceStore.getBoolean("show_double_tap_ovals", true)
   val showSeekTimeWhileSeeking = preferenceStore.getBoolean("show_seek_time_while_seeking", true)
   val usePreciseSeeking = preferenceStore.getBoolean("use_precise_seeking", false)
-  val seekingStyle = preferenceStore.getEnum("seeking_style", SeekingStyle.Popup)
+  val seekingStyle =
+    preferenceStore.getObject(
+      key = "seeking_style",
+      defaultValue = SeekingStyle.PreviewScrubbing,
+      serializer = { it.name },
+      deserializer = { SeekingStyle.fromString(it) },
+    )
   val useThumbFastSeekPreview = preferenceStore.getBoolean("use_thumbfast_seek_preview", true)
-  val showBufferedRange = preferenceStore.getBoolean("show_buffered_range", true)
+  val showBufferedRange = preferenceStore.getBoolean("show_buffered_range", false)
   val showChapterIndicators = preferenceStore.getBoolean("show_chapter_indicators", true)
   val timelineStartTimeColor = preferenceStore.getInt("timeline_start_time_color", 0xFFFFFFFF.toInt())
   val timelineEndTimeColor = preferenceStore.getInt("timeline_end_time_color", 0xFFFFFFFF.toInt())
+  val seekbarProgressColor = preferenceStore.getInt("seekbar_progress_color", 0)
 
   val brightnessGesture = preferenceStore.getBoolean("gestures_brightness", true)
   val volumeGesture = preferenceStore.getBoolean("volume_brightness", true)
@@ -70,9 +79,22 @@ class PlayerPreferences(
 
   val defaultSpeed = preferenceStore.getFloat("default_speed", 1f)
   val speedPresets =
-    preferenceStore.getStringSet(
-      "default_speed_presets",
-      setOf("0.25", "0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0", "2.5", "3.0", "3.5", "4.0"),
+    preferenceStore.getObject(
+      key = "speed_dialer_presets",
+      defaultValue = DEFAULT_SPEED_PRESETS,
+      serializer = { list -> list.joinToString(",") { ((it * 100).roundToInt() / 100f).toString() } },
+      deserializer = { str ->
+        val items = str.split(",").mapNotNull { it.trim().toFloatOrNull() }
+        val valid = items.filter { it in MIN_SPEED..MAX_SPEED }
+        val distinct = mutableListOf<Float>()
+        for (item in valid) {
+          val rounded = (item * 100).roundToInt() / 100f
+          if (distinct.none { abs(it - rounded) < 0.001f }) {
+            distinct.add(rounded)
+          }
+        }
+        if (distinct.isNotEmpty()) distinct else DEFAULT_SPEED_PRESETS
+      },
     )
   val displayVolumeAsPercentage = preferenceStore.getBoolean("display_volume_as_percentage", true)
   val swapVolumeAndBrightness = preferenceStore.getBoolean("display_volume_on_right")
@@ -131,6 +153,12 @@ class PlayerPreferences(
   private val storedEnableVideoMiniPlayer = preferenceStore.getBoolean("enable_video_mini_player", false)
   val enableVideoMiniPlayer = DependentBooleanPreference(storedEnableVideoMiniPlayer, videoBackgroundPlayback)
 
+  companion object {
+    val DEFAULT_SPEED_PRESETS = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f, 4.0f, 8.0f)
+    const val MIN_SPEED = 0.1f
+    const val MAX_SPEED = 16.0f
+  }
+
   init {
     val legacyVideoBackground = preferenceStore.getBoolean("automatic_background_playback", false)
     if (legacyVideoBackground.isSet()) {
@@ -138,6 +166,17 @@ class PlayerPreferences(
         videoBackgroundPlayback.set(legacyVideoBackground.get())
       }
       legacyVideoBackground.delete()
+    }
+
+    val legacySpeedPresets = preferenceStore.getStringSet("default_speed_presets")
+    if (legacySpeedPresets.isSet()) {
+      if (!speedPresets.isSet()) {
+        val converted = legacySpeedPresets.get().mapNotNull { it.toFloatOrNull() }.filter { it in MIN_SPEED..MAX_SPEED }.sorted()
+        if (converted.isNotEmpty()) {
+          speedPresets.set(converted)
+        }
+      }
+      legacySpeedPresets.delete()
     }
   }
 

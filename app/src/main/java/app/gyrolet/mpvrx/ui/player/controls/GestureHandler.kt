@@ -1117,10 +1117,10 @@ fun GestureHandler(
                       val clampedPosition = targetPosition.coerceAtMost(maxDuration)
                       pendingSeekPosition = clampedPosition
 
-                      if (seekingStyle == SeekingStyle.Popup) {
+                      if (seekingStyle == SeekingStyle.PreviewScrubbing) {
                         viewModel.updateSeekThumbnailPreview(clampedPosition, maxDuration)
                       } else {
-                        viewModel.previewSeekTo(clampedPosition.toInt())
+                        viewModel.previewSeekTo(clampedPosition.toDouble())
                       }
 
                       val currentPos = clampedPosition.toInt()
@@ -1143,7 +1143,7 @@ fun GestureHandler(
               } else if (pointerCount > 1) {
                 if (hasStartedSeeking) {
                   hasStartedSeeking = false
-                  if (seekingStyle == SeekingStyle.Popup) {
+                  if (seekingStyle == SeekingStyle.PreviewScrubbing) {
                     viewModel.hideSeekThumbnailPreview()
                   }
                   viewModel.playerUpdate.update { PlayerUpdates.None }
@@ -1156,10 +1156,10 @@ fun GestureHandler(
             } while (event.changes.any { it.pressed })
 
             if (hasStartedSeeking) {
-              if (seekingStyle == SeekingStyle.Popup) {
+              if (seekingStyle == SeekingStyle.PreviewScrubbing) {
                 viewModel.hideSeekThumbnailPreview()
               }
-              pendingSeekPosition?.let { viewModel.seekTo(it, fast = false) }
+              pendingSeekPosition?.let { viewModel.seekTo(it.toDouble(), fast = false) }
               if (gestureType == "subtitle_dialog_seek") {
                 coroutineScope.launch {
                   delay(300)

@@ -183,9 +183,9 @@ object MediaUtils {
         else -> null
       }?.takeIf { File(it).isFile }
 
+    val isAudio = localPath?.let { File(it).extension.lowercase() in FileTypeUtils.AUDIO_EXTENSIONS } ?: false
     val playbackUri =
       if (launchSource.isHistoryResumeLaunch() && localPath != null) {
-        val isAudio = File(localPath).extension.lowercase() in FileTypeUtils.AUDIO_EXTENSIONS
         resolveMediaStoreUri(context, localPath, isAudio) ?: uri
       } else {
         uri
@@ -208,6 +208,8 @@ object MediaUtils {
     )
     intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    intent.putExtra("internal_launch", true)
+    intent.putExtra("is_audio", isAudio)
     localPath?.let { intent.putExtra("local_media_path", it) }
     applyPlaybackExtras(
       intent = intent,

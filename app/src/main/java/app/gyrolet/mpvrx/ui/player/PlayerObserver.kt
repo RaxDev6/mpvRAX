@@ -45,7 +45,8 @@ class PlayerObserver(
       if (activity.player.isExiting || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
       if (playerPreferences.orientation.get() != PlayerOrientation.Video) return@runOnUiThread
       if (playerPreferences.lastCustomAspectRatio.get() > 0f) return@runOnUiThread
-      if (playerPreferences.lastVideoAspect.get() != VideoAspect.Stretch) return@runOnUiThread
+      val currentAspect = playerPreferences.lastVideoAspect.get()
+      if (currentAspect != VideoAspect.StretchVertical && currentAspect != VideoAspect.StretchHorizontal) return@runOnUiThread
 
       val sourceAspect =
         runCatching { activity.player.getVideoOutAspect() }

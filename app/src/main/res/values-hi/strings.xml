@@ -171,6 +171,8 @@
   <string name="pref_player_seek_preview_thumbfast_title">ThumbFast सीक प्रीव्यू इस्तेमाल करें</string>
   <string name="pref_player_seek_preview_thumbfast_summary">स्क्रबिंग के दौरान एक तेज थंबनेल बबल दिखाएं। लीगेसी लाइव वीडियो सीकिंग के लिए इसे बंद करें।</string>
   <string name="pref_player_close_after_eof">प्लेबैक खत्म होने पर बंद करें</string>
+  <string name="pref_default_playback_speed_title">डिफ़ॉल्ट प्लेबैक स्पीड</string>
+  <string name="pref_default_playback_speed_summary">मीडिया प्लेबैक के लिए डिफ़ॉल्ट स्पीड सेट करें</string>
   <string name="pref_player_remember_brightness">डिस्प्ले ब्राइटनेस याद रखें</string>
   <string name="pref_player_gestures">जेस्चर</string>
   <string name="pref_player_gestures_brightness">ब्राइटनेस जेस्चर</string>
@@ -442,7 +444,8 @@
   <string name="player_sheets_stats_page_5_desc">ट्रैक लिस्ट। वीडियो, ऑडियो और सबटाइटल ट्रैक का विवरण।</string>
   <string name="player_aspect_fit">फिट स्क्रीन</string>
   <string name="player_aspect_crop">क्रॉप</string>
-  <string name="player_aspect_stretch">स्ट्रेच</string>
+  <string name="player_aspect_stretch_vertical">वर्टिकल स्ट्रेच</string>
+  <string name="player_aspect_stretch_horizontal">हॉरिजॉन्टल स्ट्रेच</string>
   <string name="crash_screen_title">ओह</string>
   <string name="crash_screen_subtitle">लगता है %s में कोई अनजान गड़बड़ी हुई है। GitHub इश्यू में क्रैश लॉग शेयर करने पर विचार करें।</string>
   <string name="crash_screen_logs_title">क्रैश लॉग:</string>

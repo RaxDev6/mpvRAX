@@ -160,8 +160,15 @@ class SubtitleGenerationService(
     val extractor = MediaExtractor()
     try {
       extractor.setDataSource(context, videoUri, null)
-      val durationUs = extractor.getTrackFormat(0).getLong(MediaFormat.KEY_DURATION)
-      return durationUs / 1000
+      for (i in 0 until extractor.trackCount) {
+        val format = extractor.getTrackFormat(i)
+        if (format.containsKey(MediaFormat.KEY_DURATION)) {
+          return format.getLong(MediaFormat.KEY_DURATION) / 1000
+        }
+      }
+      return 0L
+    } catch (_: Exception) {
+      return 0L
     } finally {
       extractor.release()
     }

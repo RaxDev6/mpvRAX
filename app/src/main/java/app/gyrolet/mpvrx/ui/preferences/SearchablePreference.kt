@@ -54,9 +54,9 @@ object SearchablePreferences {
       )
       add(
         SearchablePreference(
-          titleRes = R.string.pref_appearance_system_font_title,
-          summaryRes = R.string.pref_appearance_system_font_summary,
-          keywords = listOf("font", "system", "typeface", "google sans", "ui", "appearance"),
+          titleRes = R.string.pref_appearance_app_font_title,
+          summaryRes = R.string.pref_appearance_app_font_summary,
+          keywords = listOf("font", "system", "typeface", "google sans", "inter", "poppins", "roboto", "nunito", "jakarta", "ui", "appearance"),
           category = "Appearance",
           screen = AppearancePreferencesScreen,
         ),
@@ -232,6 +232,24 @@ object SearchablePreferences {
       )
       add(
         SearchablePreference(
+          titleRes = R.string.pref_speed_dialer_title,
+          summaryRes = R.string.pref_speed_dialer_summary,
+          keywords = listOf("speed", "dialer", "presets", "playback", "rate", "fast", "slow", "custom speed", "buttons"),
+          category = "Player",
+          screen = SpeedDialerScreen,
+        ),
+      )
+      add(
+        SearchablePreference(
+          titleRes = R.string.pref_default_playback_speed_title,
+          summaryRes = R.string.pref_default_playback_speed_summary,
+          keywords = listOf("speed", "playback", "rate", "tempo", "default", "fast", "slow", "1x", "2x"),
+          category = "Player",
+          screen = PlayerPreferencesScreen,
+        ),
+      )
+      add(
+        SearchablePreference(
           titleRes = R.string.pref_player_save_position_on_quit,
           keywords = listOf("save", "position", "resume", "remember", "progress"),
           category = "Player",
@@ -317,8 +335,8 @@ object SearchablePreferences {
       add(
         SearchablePreference(
           titleRes = R.string.pref_player_seeking_style_title,
-          summaryRes = R.string.pref_player_seeking_style_popup_summary,
-          keywords = listOf("seeking", "style", "thumbfast", "seek", "preview", "thumbnail", "scrub", "popup", "main screen"),
+          summaryRes = R.string.pref_player_seeking_style_preview_scrubbing_summary,
+          keywords = listOf("seeking", "style", "thumbfast", "seek", "preview", "thumbnail", "scrub", "scrubbing", "direct", "popup"),
           category = "Player",
           screen = PlayerPreferencesScreen,
         ),
@@ -327,9 +345,9 @@ object SearchablePreferences {
         SearchablePreference(
           titleRes = R.string.pref_timeline_time_text_color_title,
           summaryRes = R.string.pref_timeline_time_text_color_summary,
-          keywords = listOf("timeline", "time", "color", "text", "start", "end", "timestamp", "left", "right", "seekbar", "seeking"),
-          category = "Player",
-          screen = PlayerPreferencesScreen,
+          keywords = listOf("timeline", "seekbar", "time", "color", "text", "start", "end", "progress", "bar", "track", "thumb", "timestamp", "left", "right", "seeking", "customization"),
+          category = "Layout",
+          screen = PlayerControlsPreferencesScreen,
         ),
       )
       add(

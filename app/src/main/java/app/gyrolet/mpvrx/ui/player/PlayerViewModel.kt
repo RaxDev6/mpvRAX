@@ -34,6 +34,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.util.concurrent.atomic.AtomicLong
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.domain.anime4k.Anime4KManager
 import app.gyrolet.mpvrx.domain.hdr.HdrToysManager
@@ -99,8 +100,10 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -468,14 +471,13 @@ class PlayerViewModel : ViewModel(),
   private val renderPrepDispatcher = Dispatchers.Default.limitedParallelism(1)
   private val seekThumbnailDispatcher = Dispatchers.Default.limitedParallelism(3)
   private val ambientCropRegex = Regex("""^(\d+)x(\d+)""")
-  private val seekThumbnailCache =
-    object : LruCache<String, Bitmap>(SEEK_THUMBNAIL_CACHE_KB) {
-      override fun sizeOf(
-        key: String,
-        value: Bitmap,
-      ): Int = (value.allocationByteCount / 1024).coerceAtLeast(1)
-    }
+  private val seekThumbnailCache = SeekPreviewCache(SEEK_THUMBNAIL_CACHE_KB)
   private val seekThumbnailFailureAt = ConcurrentHashMap<String, Long>()
+  private val seekThumbnailExtractor by lazy { SeekThumbnailExtractor(appContext) }
+  private var lastRenderedSeekThumbnail: Bitmap? = null
+  private var lastLiveFrameCapturedSec: Float = -10f
+  private var lastScrubDirection: Int = 1
+  private var lastScrubPosition: Float = 0f
 
   private fun updateMetadataCache(
     key: String,
@@ -1012,7 +1014,8 @@ class PlayerViewModel : ViewModel(),
   }
 
   // Audio state
-  val maxVolume = (appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+  val maxVolume: Int
+    get() = (appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).getStreamMaxVolume(AudioManager.STREAM_MUSIC)
   val currentVolume = MutableStateFlow((appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).getStreamVolume(AudioManager.STREAM_MUSIC))
   val currentVolumePercent = MutableStateFlow(systemVolumeToPercent(currentVolume.value))
 
@@ -1085,7 +1088,8 @@ class PlayerViewModel : ViewModel(),
   private val seekThumbnailRequestLock = Any()
   private var pendingSeekThumbnailRequest: SeekThumbnailRequest? = null
   private var seekThumbnailWorkerJob: Job? = null
-  private var seekThumbnailRequestId = 0L
+  private var seekThumbnailPrefetchJob: Job? = null
+  private val seekThumbnailRequestId = AtomicLong(0L)
   private var lastQueuedSeekThumbnailKey: String? = null
 
   // Frame navigation
@@ -1716,6 +1720,8 @@ class PlayerViewModel : ViewModel(),
     hideSeekThumbnailPreview()
     seekThumbnailCache.evictAll()
     seekThumbnailFailureAt.clear()
+    lastRenderedSeekThumbnail = null
+    lastLiveFrameCapturedSec = -10f
     _videoOpenAnimationState.update {
       it.copy(
         loadToken = it.loadToken + 1,
@@ -2161,27 +2167,28 @@ class PlayerViewModel : ViewModel(),
   }
 
   // Seek coalescing and active seek tracking
+  private val seekGeneration = AtomicLong(0L)
   private var pendingSeekOffset: Int = 0
   private var seekCoalesceJob: Job? = null
   private var seekExecutionJob: Job? = null
   private var activeSeekTarget: Double? = null
   private var activeSeekTimestampMs: Long = 0L
   private val previewSeekLock = Any()
-  private var pendingPreviewSeekPosition: Int? = null
+  private var pendingPreviewSeekPosition: Double? = null
   private var previewSeekJob: Job? = null
 
   private companion object {
     const val TAG = "PlayerViewModel"
     const val AUTO_SHOW_SKIP_CHIP_DURATION = 10.0
     const val SEEK_COALESCE_DELAY_MS = 60L
-    const val PREVIEW_SEEK_INTERVAL_MS = 16L
-    const val SEEK_THUMBNAIL_TIMEOUT_MS = 2_000L
-    const val SEEK_THUMBNAIL_FAILURE_COOLDOWN_MS = 5_000L
+    const val PREVIEW_SEEK_INTERVAL_MS = 30L
+    const val SEEK_THUMBNAIL_TIMEOUT_MS = 1_500L
+    const val SEEK_THUMBNAIL_STREAM_TIMEOUT_MS = 1_200L
+    const val SEEK_THUMBNAIL_FAILURE_COOLDOWN_MS = 3_000L
     const val SEEK_THUMBNAIL_FAILURE_CACHE_MAX = 256
     const val SEEK_THUMBNAIL_MAX_SIZE = 160
     const val SEEK_THUMBNAIL_CACHE_KB = 64 * 1024
-    const val SEEK_THUMBNAIL_CACHE_BUCKETS_PER_SECOND = 1f
-    const val SEEK_THUMBNAIL_PREFETCH_RADIUS = 5
+    const val SEEK_THUMBNAIL_PREFETCH_RADIUS = 8
     const val PLAYLIST_METADATA_PREFETCH_RADIUS = 40
     const val PLAYLIST_METADATA_PREFETCH_LIMIT = 120
     const val MIN_INTRO_MARKER_DURATION_SEC = 480.0
@@ -3846,6 +3853,14 @@ class PlayerViewModel : ViewModel(),
         0f
       }
 
+    // Track scrubbing direction for directional prefetching
+    if (clampedPosition > lastScrubPosition) {
+      lastScrubDirection = 1
+    } else if (clampedPosition < lastScrubPosition) {
+      lastScrubDirection = -1
+    }
+    lastScrubPosition = clampedPosition
+
     val source = resolveSeekThumbnailSource()
     if (source.isNullOrBlank()) {
       _seekThumbnailPreview.update {
@@ -3859,30 +3874,56 @@ class PlayerViewModel : ViewModel(),
       return
     }
 
-    val bucket = seekThumbnailBucket(clampedPosition)
-    val cacheKey = seekThumbnailCacheKey(source, bucket)
-    val cachedBitmap = seekThumbnailCache.get(cacheKey)
-    val nearestCachedBitmap = cachedBitmap ?: findNearestSeekThumbnail(source, bucket)
+    val bucket = seekThumbnailBucket(clampedPosition, durationSeconds)
+    val thumbnailTime = seekThumbnailBucketTime(bucket, durationSeconds)
+    val timeMs = (thumbnailTime * 1000).toLong()
+    val isNetwork = isNetworkSeekThumbnailSource(source)
+
+    val cachedBitmap = seekThumbnailCache.getExact(source, timeMs)
+    // For local videos, accept cached frame within 30 seconds during active drag; for network streams accept wider fallback
+    val maxDistanceMs = if (isNetwork) 60_000L else 30_000L
+    val nearestCachedBitmap = cachedBitmap ?: seekThumbnailCache.getNearest(source, timeMs, maxDistanceMs)
+
+    val displayedBitmap =
+      cachedBitmap
+        ?: nearestCachedBitmap
+        ?: lastRenderedSeekThumbnail?.takeIf { !it.isRecycled }
+        ?: seekThumbnailCache.getAnyForSource(source)
+    displayedBitmap?.let { lastRenderedSeekThumbnail = it }
 
     _seekThumbnailPreview.update { current ->
+      val effectiveBitmap =
+        displayedBitmap?.takeIf { !it.isRecycled }
+          ?: current.bitmap?.takeIf { !it.isRecycled }
+          ?: lastRenderedSeekThumbnail?.takeIf { !it.isRecycled }
+
       current.copy(
         visible = true,
         positionSeconds = clampedPosition,
         fraction = fraction,
-        bitmap = cachedBitmap ?: nearestCachedBitmap ?: current.bitmap,
-        isLoading = cachedBitmap == null,
+        bitmap = effectiveBitmap,
+        isLoading = effectiveBitmap == null,
       )
     }
 
-    if (cachedBitmap != null) return
+    // If we already have the exact frame in cache, immediately schedule directional prefetching around current position
+    if (cachedBitmap != null) {
+      scheduleNearbyPrefetch(source, bucket, durationSeconds, seekThumbnailRequestId.get(), lastScrubDirection)
+      return
+    }
 
+    val cacheKey = seekThumbnailCacheKey(source, bucket)
     val recentlyFailed =
       seekThumbnailFailureAt[cacheKey]?.let { failedAt ->
         SystemClock.elapsedRealtime() - failedAt < SEEK_THUMBNAIL_FAILURE_COOLDOWN_MS
       } == true
     if (recentlyFailed) return
 
-    val requestId = ++seekThumbnailRequestId
+    val requestId = seekThumbnailRequestId.incrementAndGet()
+    // Cancel any active low-priority prefetch job immediately so decoder resources are 100% focused on active request
+    seekThumbnailPrefetchJob?.cancel()
+    seekThumbnailPrefetchJob = null
+
     synchronized(seekThumbnailRequestLock) {
       pendingSeekThumbnailRequest =
         SeekThumbnailRequest(
@@ -3907,20 +3948,93 @@ class PlayerViewModel : ViewModel(),
               pendingSeekThumbnailRequest.also { pendingSeekThumbnailRequest = null }
             } ?: break
 
+          if (request.requestId != seekThumbnailRequestId.get() && pendingSeekThumbnailRequest != null) {
+            continue
+          }
+
           val bitmap = loadSeekThumbnail(request.source, request.bucket, request.durationSeconds)
-          if (bitmap != null) {
+
+          if (bitmap != null && !bitmap.isRecycled) {
             publishSeekThumbnail(request, bitmap)
-          } else if (request.requestId == seekThumbnailRequestId) {
-            _seekThumbnailPreview.update { it.copy(isLoading = false) }
+            if (request.requestId == seekThumbnailRequestId.get()) {
+              scheduleNearbyPrefetch(request.source, request.bucket, request.durationSeconds, request.requestId, lastScrubDirection)
+            }
+          } else {
+            val isStillCurrent = (request.requestId == seekThumbnailRequestId.get())
+            if (isStillCurrent) {
+              val fallback =
+                seekThumbnailCache.getNearest(request.source, (request.positionSeconds * 1000).toLong(), 60000L)
+                  ?: seekThumbnailCache.getAnyForSource(request.source)
+                  ?: lastRenderedSeekThumbnail?.takeIf { !it.isRecycled }
+              if (fallback != null && !fallback.isRecycled) {
+                _seekThumbnailPreview.update { current ->
+                  if (current.visible) {
+                    val finalBitmap = current.bitmap?.takeIf { !it.isRecycled } ?: fallback
+                    current.copy(
+                      bitmap = finalBitmap,
+                      isLoading = false,
+                    )
+                  } else {
+                    current
+                  }
+                }
+              }
+            }
           }
         }
       }
   }
 
+  private fun scheduleNearbyPrefetch(
+    source: String,
+    centerBucket: Int,
+    durationSeconds: Float,
+    baseRequestId: Long,
+    scrubDirection: Int,
+  ) {
+    val isNetwork = isNetworkSeekThumbnailSource(source)
+    val offsets =
+      if (isNetwork) {
+        if (scrubDirection >= 0) intArrayOf(1, 2, -1) else intArrayOf(-1, -2, 1)
+      } else {
+        if (scrubDirection >= 0) {
+          intArrayOf(1, 2, 3, 4, -1, 5, 6, -2, 7, 8, -3, 10, 12, 16)
+        } else {
+          intArrayOf(-1, -2, -3, -4, 1, -5, -6, 2, -7, -8, 3, -10, -12, -16)
+        }
+      }
+
+    seekThumbnailPrefetchJob?.cancel()
+    seekThumbnailPrefetchJob =
+      viewModelScope.launch(seekThumbnailDispatcher) {
+        for (offset in offsets) {
+          if (!isActive || baseRequestId != seekThumbnailRequestId.get()) break
+          val targetBucket = centerBucket + offset
+          if (targetBucket < 0) continue
+
+          val targetTime = seekThumbnailBucketTime(targetBucket, durationSeconds)
+          val timeMs = (targetTime * 1000).toLong()
+          if (seekThumbnailCache.getExact(source, timeMs) != null) continue
+
+          val key = seekThumbnailCacheKey(source, targetBucket)
+          if (seekThumbnailFailureAt.containsKey(key)) continue
+
+          if (isNetwork) {
+            delay(150)
+          }
+
+          loadSeekThumbnail(source, targetBucket, durationSeconds)
+          yield()
+        }
+      }
+  }
+
   fun hideSeekThumbnailPreview() {
+    seekThumbnailPrefetchJob?.cancel()
+    seekThumbnailPrefetchJob = null
     seekThumbnailWorkerJob?.cancel()
     seekThumbnailWorkerJob = null
-    seekThumbnailRequestId++
+    seekThumbnailRequestId.incrementAndGet()
     synchronized(seekThumbnailRequestLock) {
       pendingSeekThumbnailRequest = null
     }
@@ -3937,21 +4051,32 @@ class PlayerViewModel : ViewModel(),
     bucket: Int,
     durationSeconds: Float,
   ): Bitmap? {
-    val cacheKey = seekThumbnailCacheKey(source, bucket)
-    seekThumbnailCache.get(cacheKey)?.let { return it }
-
     val thumbnailTime = seekThumbnailBucketTime(bucket, durationSeconds)
+    val timeMs = (thumbnailTime * 1000).toLong()
+    seekThumbnailCache.getExact(source, timeMs)?.let { return it }
+
+    val isNetwork = isNetworkSeekThumbnailSource(source)
+    val timeoutMs = if (isNetwork) SEEK_THUMBNAIL_STREAM_TIMEOUT_MS else SEEK_THUMBNAIL_TIMEOUT_MS
+    val cacheKey = seekThumbnailCacheKey(source, bucket)
+
     val bitmap =
-      withTimeoutOrNull(SEEK_THUMBNAIL_TIMEOUT_MS) {
+      withTimeoutOrNull(timeoutMs) {
         try {
-          // This is the independent ThumbFast engine, not the active playback core. Software
-          // decode avoids fighting the video player for a hardware decoder on lower-end devices.
-          FastThumbnails.generateAsync(
-            source,
-            thumbnailTime.toDouble(),
-            SEEK_THUMBNAIL_MAX_SIZE,
-            useHwDec = false,
-          )
+          val customHeaders =
+            if (isNetwork) {
+              val currentItem = PlaybackSession.queue.value.currentItem ?: PlaybackSession.state.value.currentItem
+              currentItem?.headers
+            } else {
+              null
+            }
+
+          seekThumbnailExtractor.getFrame(source, thumbnailTime, SEEK_THUMBNAIL_MAX_SIZE, customHeaders)
+            ?: FastThumbnails.generateAsync(
+              source,
+              thumbnailTime.toDouble(),
+              SEEK_THUMBNAIL_MAX_SIZE,
+              useHwDec = false,
+            )
         } catch (cancellation: kotlinx.coroutines.CancellationException) {
           throw cancellation
         } catch (_: Exception) {
@@ -3959,9 +4084,10 @@ class PlayerViewModel : ViewModel(),
         }
       }
 
-    if (bitmap != null) {
-      seekThumbnailCache.put(cacheKey, bitmap)
+    if (bitmap != null && !bitmap.isRecycled) {
+      seekThumbnailCache.put(source, timeMs, bitmap)
       seekThumbnailFailureAt.remove(cacheKey)
+      lastRenderedSeekThumbnail = bitmap
     } else {
       if (seekThumbnailFailureAt.size >= SEEK_THUMBNAIL_FAILURE_CACHE_MAX) {
         seekThumbnailFailureAt.clear()
@@ -3975,21 +4101,30 @@ class PlayerViewModel : ViewModel(),
     request: SeekThumbnailRequest,
     bitmap: Bitmap,
   ) {
+    if (bitmap.isRecycled) return
+    lastRenderedSeekThumbnail = bitmap
     _seekThumbnailPreview.update { current ->
       if (!current.visible) {
         current
       } else {
-        current.copy(
-          bitmap = bitmap,
-          isLoading = false,
-        )
+        val isExactCurrent = (request.requestId == seekThumbnailRequestId.get())
+        val currentBucket = seekThumbnailBucket(current.positionSeconds, request.durationSeconds)
+        val isCurrentBucket = (request.bucket == currentBucket)
+        val hasNoBitmap = (current.bitmap == null || current.bitmap.isRecycled)
+
+        if (isExactCurrent || isCurrentBucket || hasNoBitmap) {
+          current.copy(
+            bitmap = bitmap,
+            isLoading = false,
+          )
+        } else {
+          current
+        }
       }
     }
   }
 
   private fun resolveSeekThumbnailSource(): String? =
-    // mpv's resolved filename comes first: network-library items are converted to an authenticated
-    // loopback range URL by PlaybackSession, while the host may still hold the unplayable logical URI.
     runCatching { PlaybackSession.getPropertyString("stream-open-filename") }.getOrNull()?.takeIf { it.isNotBlank() }
       ?: runCatching { PlaybackSession.getPropertyString("path") }.getOrNull()?.takeIf { it.isNotBlank() }
       ?: host.currentThumbnailSource()?.takeIf { it.isNotBlank() }
@@ -3997,39 +4132,41 @@ class PlayerViewModel : ViewModel(),
   private fun isNetworkSeekThumbnailSource(source: String): Boolean =
     source.startsWith("http://", ignoreCase = true) || source.startsWith("https://", ignoreCase = true)
 
-  private fun seekThumbnailBucket(positionSeconds: Float): Int =
-    (positionSeconds * SEEK_THUMBNAIL_CACHE_BUCKETS_PER_SECOND).roundToInt().coerceAtLeast(0)
+  private fun seekThumbnailBucketsPerSecond(durationSeconds: Float): Float =
+    when {
+      durationSeconds <= 0f -> 4f
+      durationSeconds <= 600f -> 10f      // <= 10 min: 10 frames/sec (0.1s interval)
+      durationSeconds <= 1800f -> 8f      // <= 30 min: 8 frames/sec (0.125s interval)
+      durationSeconds <= 3600f -> 4f      // <= 1 hour: 4 frames/sec (0.25s interval)
+      durationSeconds <= 10800f -> 2f     // <= 3 hours: 2 frames/sec (0.5s interval)
+      else -> 1f                          // > 3 hours: 1 frame/sec (1.0s interval)
+    }
+
+  private fun seekThumbnailBucket(
+    positionSeconds: Float,
+    durationSeconds: Float,
+  ): Int {
+    val rate = seekThumbnailBucketsPerSecond(durationSeconds)
+    return (positionSeconds * rate).roundToInt().coerceAtLeast(0)
+  }
 
   private fun seekThumbnailBucketTime(
     bucket: Int,
     durationSeconds: Float,
-  ): Float =
-    (bucket / SEEK_THUMBNAIL_CACHE_BUCKETS_PER_SECOND)
-      .coerceAtLeast(0f)
-      .let {
-        if (durationSeconds > 0f) {
-          // Asking decoders for the exact EOF commonly returns a black frame on short clips.
-          it.coerceAtMost((durationSeconds - 0.1f).coerceAtLeast(0f))
-        } else {
-          it
-        }
-      }
+  ): Float {
+    val rate = seekThumbnailBucketsPerSecond(durationSeconds)
+    val rawTime = bucket / rate
+    return if (durationSeconds > 0f) {
+      rawTime.coerceIn(0f, (durationSeconds - 0.1f).coerceAtLeast(0f))
+    } else {
+      rawTime.coerceAtLeast(0f)
+    }
+  }
 
   private fun seekThumbnailCacheKey(
     source: String,
     bucket: Int,
   ): String = "$source|$bucket|$SEEK_THUMBNAIL_MAX_SIZE"
-
-  private fun findNearestSeekThumbnail(
-    source: String,
-    bucket: Int,
-  ): Bitmap? {
-    for (distance in 1..50) {
-      seekThumbnailCache.get(seekThumbnailCacheKey(source, bucket - distance))?.let { return it }
-      seekThumbnailCache.get(seekThumbnailCacheKey(source, bucket + distance))?.let { return it }
-    }
-    return null
-  }
 
   fun lockControls() {
     _areControlsLocked.value = true
@@ -4046,34 +4183,73 @@ class PlayerViewModel : ViewModel(),
   }
 
   /**
-   * Conflated live preview used by the legacy/full-screen seek mode and the audio seekbar.
-   * Pointer events can arrive much faster than a decoder can seek, so only the newest target is
-   * applied at a bounded rate. Preview seeks are keyframe-only and never spam Syncplay peers.
+   * Conflated live preview used for seamless timeline scrubbing and gesture seeking.
+   * Pointer events can arrive much faster than a decoder can seek (60Hz-120Hz), so obsolete requests
+   * are dropped immediately and only the newest target is dispatched at a bounded rate (~30fps).
+   * Preview seeks are keyframe-only (instant decode) and never spam Syncplay peers.
    */
-  fun previewSeekTo(position: Int) {
-    val pos = position.coerceAtLeast(0)
-    _precisePosition.value = pos.toFloat()
+  fun previewSeekTo(position: Double) {
+    val targetPos = position.coerceAtLeast(0.0)
+    _precisePosition.value = targetPos.toFloat()
     _isSeekPending.value = true
+    seekGeneration.incrementAndGet()
     synchronized(previewSeekLock) {
-      pendingPreviewSeekPosition = pos
+      pendingPreviewSeekPosition = targetPos
       if (previewSeekJob?.isActive == true) return
       previewSeekJob = viewModelScope.launch(Dispatchers.IO) { runPreviewSeekLoop() }
     }
   }
 
+  fun previewSeekTo(position: Float) {
+    previewSeekTo(position.toDouble())
+  }
+
+  fun previewSeekTo(position: Int) {
+    previewSeekTo(position.toDouble())
+  }
+
   private suspend fun runPreviewSeekLoop() {
+    var lastDispatchedPosition: Double? = null
     try {
       while (kotlinx.coroutines.currentCoroutineContext().isActive) {
         val target =
           synchronized(previewSeekLock) {
-            pendingPreviewSeekPosition?.also { pendingPreviewSeekPosition = null }
-              ?: run {
-                previewSeekJob = null
-                return
-              }
+            val next = pendingPreviewSeekPosition
+            pendingPreviewSeekPosition = null
+            next
+          } ?: run {
+            previewSeekJob = null
+            return
           }
-        PlaybackSession.command("seek", target.toString(), "absolute+keyframes")
+
+        val lastPos = lastDispatchedPosition
+        if (lastPos == null || kotlin.math.abs(target - lastPos) >= 0.01) {
+          val maxDuration =
+            (PlaybackSession.getPropertyDouble("duration") ?: duration?.toDouble() ?: _preciseDuration.value.toDouble())
+              .coerceAtLeast(0.0)
+          var clampedPosition =
+            if (maxDuration > 0.0) target.coerceIn(0.0, maxDuration) else target.coerceAtLeast(0.0)
+
+          val loopA = _abLoopState.value.a
+          val loopB = _abLoopState.value.b
+          if (loopA != null && loopB != null) {
+            val min = minOf(loopA, loopB)
+            val max = maxOf(loopA, loopB)
+            clampedPosition = clampedPosition.coerceIn(min, max)
+          }
+
+          val timeStart = PlaybackSession.getPropertyDouble("time-start") ?: 0.0
+          val effectiveSeekTarget = clampedPosition + timeStart
+
+          PlaybackSession.command("seek", effectiveSeekTarget.toString(), "absolute+keyframes")
+          lastDispatchedPosition = clampedPosition
+        }
+
         delay(PREVIEW_SEEK_INTERVAL_MS)
+      }
+    } catch (e: Exception) {
+      if (e !is kotlinx.coroutines.CancellationException) {
+        Log.w(TAG, "Preview seek loop encountered an error", e)
       }
     } finally {
       _isSeekPending.value = false
@@ -4093,10 +4269,12 @@ class PlayerViewModel : ViewModel(),
     fast: Boolean = false,
   ) {
     cancelPreviewSeek()
+    hideSeekThumbnailPreview()
     val targetPos = position.coerceAtLeast(0.0)
     _precisePosition.value = targetPos.toFloat()
     _isSeekPending.value = true
 
+    val currentGen = seekGeneration.incrementAndGet()
     seekExecutionJob?.cancel()
     seekCoalesceJob?.cancel()
     pendingSeekOffset = 0
@@ -4104,6 +4282,8 @@ class PlayerViewModel : ViewModel(),
     seekExecutionJob =
       viewModelScope.launch(Dispatchers.IO) {
         try {
+          if (currentGen != seekGeneration.get()) return@launch
+
           val maxDuration =
             (PlaybackSession.getPropertyDouble("duration") ?: duration?.toDouble() ?: _preciseDuration.value.toDouble())
               .coerceAtLeast(0.0)
@@ -4133,6 +4313,8 @@ class PlayerViewModel : ViewModel(),
 
           activeSeekTarget = clampedPosition
           activeSeekTimestampMs = SystemClock.uptimeMillis()
+
+          if (currentGen != seekGeneration.get()) return@launch
 
           PlaybackSession.command("seek", effectiveSeekTarget.toString(), seekMode)
           syncplayManager.updatePlayerState(
@@ -4164,10 +4346,13 @@ class PlayerViewModel : ViewModel(),
 
   private fun coalesceSeek(offset: Int) {
     pendingSeekOffset += offset
+    val currentGen = seekGeneration.incrementAndGet()
     seekCoalesceJob?.cancel()
     seekCoalesceJob =
       viewModelScope.launch(Dispatchers.IO) {
         delay(SEEK_COALESCE_DELAY_MS)
+        if (currentGen != seekGeneration.get()) return@launch
+
         val toApply = pendingSeekOffset
         pendingSeekOffset = 0
 
@@ -4320,17 +4505,9 @@ class PlayerViewModel : ViewModel(),
     change: Int,
     showUi: Boolean = false,
   ) {
-    val isAudio = host.isCurrentMediaKnownAudio() || isAudioOnly.value
     val currentSystemVolume = syncCurrentSystemVolume()
     val mpvVolume = PlaybackSession.getPropertyInt("volume") ?: 100
-    // Audio playback must not apply gain boost (>100%). Boost is a video-only feature,
-    // so cap the maximum at 100 for audio.
-    val absoluteMaxVolume =
-      if (isAudio) {
-        100
-      } else {
-        volumeBoostCap ?: (audioPreferences.volumeBoostCap.get() + 100)
-      }
+    val absoluteMaxVolume = volumeBoostCap ?: (audioPreferences.volumeBoostCap.get() + 100)
 
     if (currentSystemVolume < maxVolume && mpvVolume > 100) {
       changeMPVVolumeTo(100)
@@ -4439,24 +4616,11 @@ class PlayerViewModel : ViewModel(),
         PlaybackSession.setPropertyString("video-aspect-override", "no")
         PlaybackSession.setPropertyDouble("panscan", 1.0)
       }
-      VideoAspect.Stretch -> {
-        @Suppress("DEPRECATION")
-        val dm = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        host.hostWindowManager.defaultDisplay.getRealMetrics(dm)
-
-        val rotate = PlaybackSession.getPropertyInt("video-params/rotate") ?: 0
-        val isVideoRotated = (rotate % 180 == 90)
-
-        val screenRatio =
-          if (isVideoRotated) {
-            dm.heightPixels.toDouble() / dm.widthPixels.toDouble()
-          } else {
-            dm.widthPixels.toDouble() / dm.heightPixels.toDouble()
-          }
-
-        PlaybackSession.setPropertyDouble("video-aspect-override", screenRatio)
-        PlaybackSession.setPropertyDouble("panscan", 0.0)
+      VideoAspect.StretchVertical -> {
+        applyStretchAspect(stretchVertical = true)
+      }
+      VideoAspect.StretchHorizontal -> {
+        applyStretchAspect(stretchVertical = false)
       }
       VideoAspect.Ratio16_9,
       VideoAspect.Ratio4_3,
@@ -4513,6 +4677,50 @@ class PlayerViewModel : ViewModel(),
       }
     }
     changeVideoAspect(savedAspect, showUpdate)
+  }
+
+  private fun applyStretchAspect(stretchVertical: Boolean) {
+    @Suppress("DEPRECATION")
+    val dm = DisplayMetrics()
+    @Suppress("DEPRECATION")
+    host.hostWindowManager.defaultDisplay.getRealMetrics(dm)
+
+    val rotate = PlaybackSession.getPropertyInt("video-params/rotate") ?: 0
+    val isVideoRotated = (rotate % 180 == 90)
+
+    val screenRatio =
+      if (isVideoRotated) {
+        dm.heightPixels.toDouble() / dm.widthPixels.toDouble()
+      } else {
+        dm.widthPixels.toDouble() / dm.heightPixels.toDouble()
+      }
+
+    val videoAspect =
+      PlaybackSession.getPropertyDouble("video-params/aspect")
+        ?: PlaybackSession.getPropertyDouble("video-out-params/aspect")
+        ?: -1.0
+
+    val effectiveVideoAspect =
+      if (videoAspect > 0.0) {
+        if (isVideoRotated) 1.0 / videoAspect else videoAspect
+      } else {
+        screenRatio
+      }
+
+    PlaybackSession.setPropertyDouble("panscan", 0.0)
+    if (stretchVertical) {
+      if (effectiveVideoAspect > screenRatio) {
+        PlaybackSession.setPropertyDouble("video-aspect-override", screenRatio)
+      } else {
+        PlaybackSession.setPropertyString("video-aspect-override", "no")
+      }
+    } else {
+      if (effectiveVideoAspect < screenRatio) {
+        PlaybackSession.setPropertyDouble("video-aspect-override", screenRatio)
+      } else {
+        PlaybackSession.setPropertyString("video-aspect-override", "no")
+      }
+    }
   }
 
   // ==================== Screen Rotation ====================
@@ -4679,6 +4887,9 @@ class PlayerViewModel : ViewModel(),
   }
 
   fun handleMediaPrevious() {
+    if (PlaybackSession.hasPrevious() && gesturePreferences.mediaPreviousGesture.get() != SingleActionGesture.Custom) {
+      if (PlaybackSession.playPrevious() != null) return
+    }
     when (gesturePreferences.mediaPreviousGesture.get()) {
       SingleActionGesture.Seek -> leftSeek()
       SingleActionGesture.PlayPause -> pauseUnpause()
@@ -4704,6 +4915,9 @@ class PlayerViewModel : ViewModel(),
   }
 
   fun handleMediaNext() {
+    if (PlaybackSession.hasNext() && gesturePreferences.mediaNextGesture.get() != SingleActionGesture.Custom) {
+      if (PlaybackSession.playNext() != null) return
+    }
     when (gesturePreferences.mediaNextGesture.get()) {
       SingleActionGesture.Seek -> rightSeek()
       SingleActionGesture.PlayPause -> pauseUnpause()
@@ -4713,6 +4927,11 @@ class PlayerViewModel : ViewModel(),
         }
       SingleActionGesture.None -> {}
     }
+  }
+
+  fun toggleMute() {
+    val isMuted = PlaybackSession.getPropertyBoolean("mute") ?: false
+    PlaybackSession.setPropertyBoolean("mute", !isMuted)
   }
 
   // ==================== Video Zoom ====================
@@ -6089,8 +6308,11 @@ class PlayerViewModel : ViewModel(),
     // memory is returned immediately rather than waiting for the next GC
     // pass (which may not happen before the next playback session starts,
     // causing cumulative heap growth across rapid back-to-back plays).
+    runCatching { seekThumbnailPrefetchJob?.cancel() }
+    runCatching { seekThumbnailWorkerJob?.cancel() }
     runCatching { seekThumbnailCache.evictAll() }
     seekThumbnailFailureAt.clear()
+    runCatching { seekThumbnailExtractor.release() }
 
     // The metadataCache (Pair<String, String> entries) is small and
     // bounded at 100 entries, so it is not urgent to clear, but clearing

@@ -274,6 +274,8 @@ object PlayerControlsPreferencesScreen : Screen {
               var showTimelineColorDialog by remember { mutableStateOf(false) }
               val startTimeColor by playerPrefs.timelineStartTimeColor.collectAsState()
               val endTimeColor by playerPrefs.timelineEndTimeColor.collectAsState()
+              val seekbarColor by playerPrefs.seekbarProgressColor.collectAsState()
+              val resolvedSeekbarColor = if (seekbarColor != 0) Color(seekbarColor) else MaterialTheme.colorScheme.primary
 
               me.zhanghai.compose.preference.Preference(
                 modifier = Modifier.settingsSearchTarget(R.string.pref_timeline_time_text_color_title),
@@ -286,20 +288,27 @@ object PlayerControlsPreferencesScreen : Screen {
                 },
                 icon = {
                   Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
                     Box(
                       modifier =
                         Modifier
-                          .size(18.dp)
+                          .size(16.dp)
                           .background(Color(startTimeColor), CircleShape)
                           .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                     )
                     Box(
                       modifier =
                         Modifier
-                          .size(18.dp)
+                          .size(16.dp)
+                          .background(resolvedSeekbarColor, CircleShape)
+                          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    )
+                    Box(
+                      modifier =
+                        Modifier
+                          .size(16.dp)
                           .background(Color(endTimeColor), CircleShape)
                           .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                     )

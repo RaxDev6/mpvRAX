@@ -176,6 +176,8 @@
   <string name="pref_player_seek_preview_thumbfast_title">Usar prévia de busca ThumbFast</string>
   <string name="pref_player_seek_preview_thumbfast_summary">Mostrar rapidamente uma bolha de miniatura ao arrastar. Desative para a busca antiga em vídeo ao vivo.</string>
   <string name="pref_player_close_after_eof">Fechar após o fim da reprodução</string>
+  <string name="pref_default_playback_speed_title">Velocidade de reprodução padrão</string>
+  <string name="pref_default_playback_speed_summary">Definir a velocidade padrão para reprodução de mídia</string>
   <string name="pref_player_remember_brightness">Lembrar o brilho da tela</string>
   <string name="pref_player_gestures">Gestos</string>
   <string name="pref_player_gestures_brightness">Gestos de brilho</string>
@@ -444,7 +446,8 @@ Próximo: NEXT</string>
   <string name="player_sheets_stats_page_5_desc">Lista de faixas. Detalhes das faixas de vídeo, áudio e legendas.</string>
   <string name="player_aspect_fit">Ajustar à tela</string>
   <string name="player_aspect_crop">Cortar</string>
-  <string name="player_aspect_stretch">Esticar</string>
+  <string name="player_aspect_stretch_vertical">Esticar verticalmente</string>
+  <string name="player_aspect_stretch_horizontal">Esticar horizontalmente</string>
   <string name="crash_screen_title">Ops</string>
   <string name="crash_screen_subtitle">Parece que %s encontrou um erro inesperado. Considere compartilhar os logs de falha em uma issue do GitHub.</string>
   <string name="crash_screen_logs_title">Logs de falha:</string>
