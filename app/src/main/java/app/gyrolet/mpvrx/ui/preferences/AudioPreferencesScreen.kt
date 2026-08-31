@@ -16,14 +16,17 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import app.gyrolet.mpvrx.preferences.SeekbarColorType
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
@@ -33,7 +36,12 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -41,6 +49,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.AudioChannels
@@ -66,18 +75,18 @@ import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.SliderPreference
 import me.zhanghai.compose.preference.TextFieldPreference
 import org.koin.compose.koinInject
-
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import app.gyrolet.mpvrx.preferences.AudioSeekbarStyle
+import app.gyrolet.mpvrx.preferences.SeekbarColorConfig
 import app.gyrolet.mpvrx.preferences.SeekbarStyle
 import app.gyrolet.mpvrx.ui.browser.music.MusicTab
 import app.gyrolet.mpvrx.ui.player.controls.components.SeekbarStyleLivePreview
@@ -378,24 +387,52 @@ object AudioPreferencesScreen : Screen {
 
           item {
             val audioSeekbarStyle by preferences.audioSeekbarStyle.collectAsState()
+            val useAudioSeekbarEmoji by preferences.useAudioSeekbarEmoji.collectAsState()
+            val audioSeekbarEmoji by preferences.audioSeekbarEmoji.collectAsState()
+            val audioSeekbarProgressColorInt by preferences.audioSeekbarProgressColor.collectAsState()
+            val audioSeekbarColorType by preferences.audioSeekbarColorType.collectAsState()
+            val audioSeekbarGradientStartColor by preferences.audioSeekbarGradientStartColor.collectAsState()
+            val audioSeekbarGradientEndColor by preferences.audioSeekbarGradientEndColor.collectAsState()
+            val audioSeekbarGradientDirection by preferences.audioSeekbarGradientDirection.collectAsState()
+            val audioSeekbarGradientApplyToActive by preferences.audioSeekbarGradientApplyToActive.collectAsState()
+            val audioSeekbarGradientApplyToThumb by preferences.audioSeekbarGradientApplyToThumb.collectAsState()
+            val audioSeekbarGradientApplyToBuffered by preferences.audioSeekbarGradientApplyToBuffered.collectAsState()
+
+            val audioColorConfig =
+              remember(
+                audioSeekbarColorType,
+                audioSeekbarProgressColorInt,
+                audioSeekbarGradientStartColor,
+                audioSeekbarGradientEndColor,
+                audioSeekbarGradientDirection,
+                audioSeekbarGradientApplyToActive,
+                audioSeekbarGradientApplyToThumb,
+                audioSeekbarGradientApplyToBuffered,
+              ) {
+                SeekbarColorConfig(
+                  colorType = audioSeekbarColorType,
+                  solidColor = if (audioSeekbarProgressColorInt != 0) Color(audioSeekbarProgressColorInt) else null,
+                  gradientStartColor = Color(audioSeekbarGradientStartColor),
+                  gradientEndColor = Color(audioSeekbarGradientEndColor),
+                  gradientDirection = audioSeekbarGradientDirection,
+                  applyToActive = audioSeekbarGradientApplyToActive,
+                  applyToThumb = audioSeekbarGradientApplyToThumb,
+                  applyToBuffered = audioSeekbarGradientApplyToBuffered,
+                )
+              }
+
             PreferenceCard {
               AudioSeekbarStyle.entries.forEachIndexed { index, style ->
-                val mappedStyle = when (style) {
-                  AudioSeekbarStyle.Timeline -> SeekbarStyle.Timeline
-                  AudioSeekbarStyle.Normal -> SeekbarStyle.Normal
-                  AudioSeekbarStyle.Standard -> SeekbarStyle.Standard
-                  AudioSeekbarStyle.Wavy -> SeekbarStyle.Wavy
-                  AudioSeekbarStyle.Thick -> SeekbarStyle.Thick
-                  AudioSeekbarStyle.Slim -> SeekbarStyle.Slim
-                }
                 ListItem(
                   headlineContent = {
                     Text(text = stringResource(style.titleRes))
                   },
                   supportingContent = {
-                    SeekbarStyleLivePreview(
-                      style = mappedStyle,
-                      useWavySeekbar = true,
+                    app.gyrolet.mpvrx.ui.player.controls.AudioSeekbarStyleLivePreview(
+                      style = style,
+                      useSeekbarEmoji = if (style.supportsDotEmoji) useAudioSeekbarEmoji else false,
+                      seekbarEmoji = audioSeekbarEmoji,
+                      colorConfig = audioColorConfig,
                       modifier =
                         Modifier
                           .fillMaxWidth()
@@ -419,6 +456,120 @@ object AudioPreferencesScreen : Screen {
                 if (index < AudioSeekbarStyle.entries.size - 1) {
                   PreferenceDivider()
                 }
+              }
+
+              PreferenceDivider()
+
+              val isEmojiSupported = audioSeekbarStyle.supportsDotEmoji
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_seekbar_dot_emoji_title),
+                value = useAudioSeekbarEmoji && isEmojiSupported,
+                enabled = isEmojiSupported,
+                onValueChange = { preferences.useAudioSeekbarEmoji.set(it) },
+                title = { Text(stringResource(R.string.pref_seekbar_dot_emoji_title)) },
+                summary = {
+                  Text(
+                    if (!isEmojiSupported) {
+                      stringResource(R.string.pref_seekbar_dot_emoji_unsupported_summary)
+                    } else if (useAudioSeekbarEmoji) {
+                      stringResource(R.string.pref_seekbar_dot_emoji_enabled_summary, audioSeekbarEmoji)
+                    } else {
+                      stringResource(R.string.pref_seekbar_dot_emoji_disabled_summary)
+                    },
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+
+              if (useAudioSeekbarEmoji && isEmojiSupported) {
+                PreferenceDivider()
+
+                var showEmojiPickerDialog by remember { mutableStateOf(false) }
+
+                me.zhanghai.compose.preference.Preference(
+                  modifier = Modifier.settingsSearchTarget(R.string.pref_seekbar_choose_emoji_title),
+                  title = { Text(stringResource(R.string.pref_seekbar_choose_emoji_title)) },
+                  summary = {
+                    Text(
+                      stringResource(R.string.pref_seekbar_selected_emoji_summary, audioSeekbarEmoji),
+                      color = MaterialTheme.colorScheme.outline,
+                    )
+                  },
+                  icon = {
+                    Box(
+                      modifier =
+                        Modifier
+                          .size(32.dp)
+                          .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      Text(
+                        text = audioSeekbarEmoji,
+                        fontSize = 18.sp,
+                      )
+                    }
+                  },
+                  onClick = { showEmojiPickerDialog = true },
+                )
+
+                if (showEmojiPickerDialog) {
+                  app.gyrolet.mpvrx.ui.preferences.components.SeekbarEmojiPickerDialog(
+                    currentEmoji = audioSeekbarEmoji,
+                    onEmojiSelected = { selected ->
+                      preferences.audioSeekbarEmoji.set(selected)
+                      showEmojiPickerDialog = false
+                    },
+                    onDismiss = { showEmojiPickerDialog = false },
+                  )
+                }
+              }
+
+              PreferenceDivider()
+
+              var showAudioColorDialog by remember { mutableStateOf(false) }
+              val resolvedSeekbarColor = if (audioSeekbarProgressColorInt != 0) Color(audioSeekbarProgressColorInt) else MaterialTheme.colorScheme.primary
+
+              me.zhanghai.compose.preference.Preference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_audio_seekbar_color_title),
+                title = { Text(stringResource(R.string.pref_audio_seekbar_color_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_audio_seekbar_color_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                icon = {
+                  if (audioSeekbarColorType == SeekbarColorType.Gradient) {
+                    Box(
+                      modifier =
+                        Modifier
+                          .size(24.dp)
+                          .clip(CircleShape)
+                          .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                              listOf(Color(audioSeekbarGradientStartColor), Color(audioSeekbarGradientEndColor)),
+                            ),
+                          ).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    )
+                  } else {
+                    Box(
+                      modifier =
+                        Modifier
+                          .size(24.dp)
+                          .background(resolvedSeekbarColor, CircleShape)
+                          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    )
+                  }
+                },
+                onClick = { showAudioColorDialog = true },
+              )
+
+              if (showAudioColorDialog) {
+                app.gyrolet.mpvrx.ui.preferences.components.AudioSeekbarColorDialog(
+                  audioPreferences = preferences,
+                  onDismiss = { showAudioColorDialog = false },
+                )
               }
             }
           }
@@ -533,6 +684,21 @@ object AudioPreferencesScreen : Screen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_audio_background_playback_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+
+              PreferenceDivider()
+              val enableAudioMiniPlayer by preferences.enableAudioMiniPlayer.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_enable_audio_mini_player_title),
+                value = enableAudioMiniPlayer,
+                onValueChange = { preferences.enableAudioMiniPlayer.set(it) },
+                title = { Text(stringResource(R.string.pref_enable_audio_mini_player_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_enable_audio_mini_player_summary),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },

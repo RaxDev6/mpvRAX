@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +56,7 @@ import app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.ui.browser.components.VideoQualityBadge
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.theme.AppShapeScale
@@ -252,23 +254,21 @@ fun VideoCard(
             )
           }
 
-          // Update thumbnail when the repository emits that this key became ready (folder prefetch or any other source).
-          LaunchedEffect(thumbnailKey, allowThumbnailLoading) {
-            if (!allowThumbnailLoading) return@LaunchedEffect
-            thumbnailRepository.thumbnailReadyKeys
-              .filter { key -> thumbnailRepository.isThumbnailKeyForVideo(key, video) }
-              .collect {
-                thumbnail =
-                  withContext(Dispatchers.IO) {
-                    thumbnailRepository.getCachedThumbnail(video, resolvedThumbWidthPx, resolvedThumbHeightPx)
-                  }
-              }
+          DisposableEffect(thumbnailKey, allowThumbnailLoading, showThumbnails) {
+            val listener: (android.graphics.Bitmap) -> Unit = { bmp ->
+              thumbnail = bmp
+            }
+            if (allowThumbnailLoading && showThumbnails) {
+              thumbnailRepository.subscribeKey(thumbnailKey, listener)
+            }
+            onDispose {
+              thumbnailRepository.unsubscribeKey(thumbnailKey, listener)
+            }
           }
 
-          // Optional immediate generation (used on screens that don't run folder-wide sequential generation).
           LaunchedEffect(thumbnailKey, allowThumbnailGeneration, allowThumbnailLoading, showThumbnails) {
             if (allowThumbnailLoading && thumbnail == null && showThumbnails) {
-              thumbnail =
+              val bmp =
                 withContext(Dispatchers.IO) {
                   if (allowThumbnailGeneration) {
                     thumbnailRepository.getThumbnail(video, resolvedThumbWidthPx, resolvedThumbHeightPx)
@@ -276,6 +276,9 @@ fun VideoCard(
                     thumbnailRepository.getCachedThumbnail(video, resolvedThumbWidthPx, resolvedThumbHeightPx)
                   }
                 }
+              if (bmp != null) {
+                thumbnail = bmp
+              }
             }
           }
 
@@ -355,6 +358,12 @@ fun VideoCard(
                 }
               }
             }
+
+            // Video Quality Badge (top-right corner)
+            VideoQualityBadge(
+              video = video,
+              modifier = Modifier.align(Alignment.TopEnd),
+            )
 
             // Duration overlay
             if (showDurationField) {
@@ -549,23 +558,21 @@ fun VideoCard(
             mutableStateOf(thumbnailRepository.getThumbnailFromMemory(video, thumbWidthPx, thumbHeightPx))
           }
 
-          // Update thumbnail when the repository emits that this key became ready (folder prefetch or any other source).
-          LaunchedEffect(thumbnailKey, allowThumbnailLoading) {
-            if (!allowThumbnailLoading) return@LaunchedEffect
-            thumbnailRepository.thumbnailReadyKeys
-              .filter { key -> thumbnailRepository.isThumbnailKeyForVideo(key, video) }
-              .collect {
-                thumbnail =
-                  withContext(Dispatchers.IO) {
-                    thumbnailRepository.getCachedThumbnail(video, thumbWidthPx, thumbHeightPx)
-                  }
-              }
+          DisposableEffect(thumbnailKey, allowThumbnailLoading, showThumbnails) {
+            val listener: (android.graphics.Bitmap) -> Unit = { bmp ->
+              thumbnail = bmp
+            }
+            if (allowThumbnailLoading && showThumbnails) {
+              thumbnailRepository.subscribeKey(thumbnailKey, listener)
+            }
+            onDispose {
+              thumbnailRepository.unsubscribeKey(thumbnailKey, listener)
+            }
           }
 
-          // Optional immediate generation (used on screens that don't run folder-wide sequential generation).
           LaunchedEffect(thumbnailKey, allowThumbnailGeneration, allowThumbnailLoading, showThumbnails) {
             if (allowThumbnailLoading && thumbnail == null && showThumbnails) {
-              thumbnail =
+              val bmp =
                 withContext(Dispatchers.IO) {
                   if (allowThumbnailGeneration) {
                     thumbnailRepository.getThumbnail(video, thumbWidthPx, thumbHeightPx)
@@ -573,6 +580,9 @@ fun VideoCard(
                     thumbnailRepository.getCachedThumbnail(video, thumbWidthPx, thumbHeightPx)
                   }
                 }
+              if (bmp != null) {
+                thumbnail = bmp
+              }
             }
           }
 
@@ -651,6 +661,12 @@ fun VideoCard(
                 }
               }
             }
+
+            // Video Quality Badge (top-right corner)
+            VideoQualityBadge(
+              video = video,
+              modifier = Modifier.align(Alignment.TopEnd),
+            )
 
             // Duration timestamp overlay at bottom-right of the thumbnail
             if (showDurationField) {

@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.domain.thumbnail.EmbeddedArtworkResolver
+import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.ui.browser.NavigationBarState
@@ -116,7 +117,9 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val sessionState by PlaybackSession.state.collectAsStateWithLifecycle()
   val playerPreferences: PlayerPreferences = koinInject()
+  val audioPreferences: AudioPreferences = koinInject()
   val enableVideoMiniPlayer by playerPreferences.enableVideoMiniPlayer.collectAsState()
+  val enableAudioMiniPlayer by audioPreferences.enableAudioMiniPlayer.collectAsState()
 
   val backstack = LocalBackStack.current
   val currentScreen = backstack.lastOrNull()
@@ -144,7 +147,7 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
       mimeIsAudio || extIsAudio || hasAlbumArt || tracks.any { it.isAudio }
     }
 
-  val isMiniPlayerAllowed = isAudioOnlyItem || enableVideoMiniPlayer
+  val isMiniPlayerAllowed = if (isAudioOnlyItem) enableAudioMiniPlayer else enableVideoMiniPlayer
 
   val isMediaActive = isServiceRunning && currentItem != null &&
     !isSettingsScreen &&
@@ -511,7 +514,28 @@ private fun MiniPlayerContent(
           )
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(4.dp))
+
+        // Previous Track Action Button
+        IconButton(
+          onClick = {
+            context.startService(
+              Intent(context, MediaPlaybackService::class.java).setAction(
+                MediaPlaybackService.ACTION_NOTIFICATION_PREVIOUS,
+              ),
+            )
+          },
+          modifier = Modifier.size(40.dp),
+        ) {
+          Icon(
+            imageVector = Icons.RoundedFilled.SkipPrevious,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(24.dp),
+          )
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
 
         // Play / Pause Action Button
         IconButton(

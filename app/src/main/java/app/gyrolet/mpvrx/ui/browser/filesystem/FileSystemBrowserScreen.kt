@@ -124,6 +124,7 @@ import com.google.accompanist.permissions.PermissionStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -1339,6 +1340,8 @@ private fun FileSystemBrowserContent(
   val appearancePreferences = koinInject<AppearancePreferences>()
   val thumbnailRepository = koinInject<app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository>()
   val tapThumbnailToSelect by gesturePreferences.tapThumbnailToSelect.collectAsState()
+  val mediaLayoutMode by browserPreferences.mediaLayoutMode.collectAsState()
+  val isGridMode = mediaLayoutMode == MediaLayoutMode.GRID
   val showVideoThumbnails by browserPreferences.showVideoThumbnails.collectAsState()
   val unlimitedNameLines by appearancePreferences.unlimitedNameLines.collectAsState()
   val showSizeChip by browserPreferences.showSizeChip.collectAsState()
@@ -1447,19 +1450,33 @@ private fun FileSystemBrowserContent(
     }
 
     else -> {
-      // Unified thumbnail generation - starts with initial batch and continues as needed
-      // This avoids the overhead of multiple conflicting LaunchedEffect calls
       LaunchedEffect(folderId, showVideoThumbnails, thumbWidthPx, thumbHeightPx, videos.size) {
-        if (showVideoThumbnails && videos.isNotEmpty()) {
-          // Start with all videos - the ThumbnailRepository will handle batching internally
-          // This avoids redundant job restarts when scrolling
-          thumbnailRepository.startFolderThumbnailGeneration(
-            folderId = folderId,
-            videos = videos,
-            widthPx = thumbWidthPx,
-            heightPx = thumbHeightPx,
-          )
-        }
+        if (!showVideoThumbnails || videos.isEmpty()) return@LaunchedEffect
+        snapshotFlow {
+          val visibleIndices =
+            if (isGridMode) {
+              gridState.layoutInfo.visibleItemsInfo.map { it.index }
+            } else {
+              listState.layoutInfo.visibleItemsInfo.map { it.index }
+            }
+          if (visibleIndices.isEmpty()) {
+            videos.take(20)
+          } else {
+            val start = (visibleIndices.minOrNull() ?: 0).coerceIn(0, videos.size - 1)
+            val end = ((visibleIndices.maxOrNull() ?: 0) + 12).coerceAtMost(videos.size - 1)
+            (start..end).mapNotNull { videos.getOrNull(it) }
+          }
+        }.distinctUntilChanged()
+          .collectLatest { visibleVideos ->
+            val activeKeys = visibleVideos.map { thumbnailRepository.thumbnailKey(it, thumbWidthPx, thumbHeightPx) }.toSet()
+            thumbnailRepository.updateActiveWindow(activeKeys)
+            thumbnailRepository.startFolderThumbnailGeneration(
+              folderId = folderId,
+              videos = visibleVideos,
+              widthPx = thumbWidthPx,
+              heightPx = thumbHeightPx,
+            )
+          }
       }
 
       // Only show scrollbar if list has more than 20 items

@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.gyrolet.mpvrx.ui.icons.Icon
@@ -117,7 +118,7 @@ fun DlnaDevicePickerDialog(
                   color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                  text = "Tap below to control or disconnect",
+                  text = "${castState.protocolLabel} • Tap below to control or disconnect",
                   style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -146,10 +147,33 @@ fun DlnaDevicePickerDialog(
             }
           }
           HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        } else if (castState.isConnecting) {
+          Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary,
+              )
+              Spacer(modifier = Modifier.width(12.dp))
+              Text(
+                text = "Connecting to ${castState.deviceName ?: "TV"} (${castState.protocolLabel})...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
         }
 
         Text(
-          text = "Available Smart TVs",
+          text = "Available TVs & Receivers",
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(bottom = 8.dp),
@@ -157,7 +181,7 @@ fun DlnaDevicePickerDialog(
 
         if (devices.isEmpty()) {
           Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
           ) {
             Icon(
@@ -166,26 +190,30 @@ fun DlnaDevicePickerDialog(
               tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
               modifier = Modifier.size(40.dp),
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
-              text = if (isSearching) "Searching for Smart TVs on Wi-Fi..." else "No Smart TVs found",
+              text = if (isSearching) "Searching for TVs (Google Cast, DLNA, Miracast)..." else "No TVs or Receivers found",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
+              textAlign = TextAlign.Center,
             )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-              text = "Make sure your TV and phone are on the same Wi-Fi",
+              text = "Tip: Connect your TV to this phone's Wi-Fi hotspot, or ensure both devices are on the same Wi-Fi network.",
               style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
               fontSize = 11.sp,
+              textAlign = TextAlign.Center,
+              modifier = Modifier.padding(horizontal = 12.dp),
             )
           }
         } else {
           LazyColumn(
-            modifier = Modifier.fillMaxWidth().height((devices.size * 60).coerceAtMost(240).dp),
+            modifier = Modifier.fillMaxWidth().height((devices.size * 68).coerceAtMost(280).dp),
           ) {
-            items(devices, key = { it.id }) { device ->
+            items(devices, key = { "${it.protocol}:${it.id}" }) { device ->
               Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                 shape = RoundedCornerShape(12.dp),
                 modifier =
                   Modifier
@@ -203,19 +231,34 @@ fun DlnaDevicePickerDialog(
                   Icon(
                     imageVector = Icons.RoundedFilled.Cast,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = when (device.protocol) {
+                      CastProtocol.GOOGLE_CAST -> MaterialTheme.colorScheme.primary
+                      CastProtocol.DLNA -> MaterialTheme.colorScheme.tertiary
+                      CastProtocol.MIRACAST -> MaterialTheme.colorScheme.secondary
+                    },
                     modifier = Modifier.size(24.dp),
                   )
                   Spacer(modifier = Modifier.width(12.dp))
                   Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = device.friendlyName,
-                      style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                      color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    if (!device.manufacturer.isNullOrBlank() || !device.modelName.isNullOrBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                       Text(
-                        text = listOfNotNull(device.manufacturer, device.modelName).joinToString(" "),
+                        text = device.name,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false),
+                      )
+                      Spacer(modifier = Modifier.width(6.dp))
+                      ProtocolBadge(device.protocol)
+                    }
+
+                    val details = listOfNotNull(
+                      device.manufacturer,
+                      device.modelName,
+                      if (!device.hostIp.isNullOrBlank()) "(${device.hostIp})" else null,
+                    ).joinToString(" ")
+                    if (details.isNotBlank()) {
+                      Text(
+                        text = details,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 11.sp,
@@ -236,3 +279,40 @@ fun DlnaDevicePickerDialog(
     },
   )
 }
+
+@Composable
+private fun ProtocolBadge(protocol: CastProtocol) {
+  val (label, bg, fg) = when (protocol) {
+    CastProtocol.GOOGLE_CAST -> Triple(
+      "Google Cast",
+      MaterialTheme.colorScheme.primaryContainer,
+      MaterialTheme.colorScheme.onPrimaryContainer,
+    )
+    CastProtocol.DLNA -> Triple(
+      "DLNA",
+      MaterialTheme.colorScheme.tertiaryContainer,
+      MaterialTheme.colorScheme.onTertiaryContainer,
+    )
+    CastProtocol.MIRACAST -> Triple(
+      "Miracast",
+      MaterialTheme.colorScheme.secondaryContainer,
+      MaterialTheme.colorScheme.onSecondaryContainer,
+    )
+  }
+
+  Surface(
+    shape = RoundedCornerShape(4.dp),
+    color = bg.copy(alpha = 0.7f),
+    modifier = Modifier.padding(start = 4.dp),
+  ) {
+    Text(
+      text = label,
+      color = fg,
+      fontSize = 9.sp,
+      fontWeight = FontWeight.Bold,
+      modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+  }
+}
+
+

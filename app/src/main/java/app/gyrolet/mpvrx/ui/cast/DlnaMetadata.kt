@@ -18,17 +18,24 @@ object DlnaMetadata {
     mediaUrl: String,
     mimeType: String,
     durationMs: Long = 0L,
+    sizeBytes: Long = -1L,
+    creator: String? = null,
+    albumArtUri: String? = null,
   ): String {
-    val escapedTitle = escapeXml(title)
+    val escapedTitle = escapeXml(title.ifBlank { "Media" })
     val escapedUrl = escapeXml(mediaUrl)
     val escapedMime = escapeXml(mimeType.ifBlank { "video/mp4" })
     val isAudio = mimeType.startsWith("audio/")
 
     val upnpClass = if (isAudio) "object.item.audioItem.musicTrack" else "object.item.videoItem.movie"
     val durationAttr = if (durationMs > 0L) " duration=\"${formatDuration(durationMs)}\"" else ""
+    val sizeAttr = if (sizeBytes > 0L) " size=\"$sizeBytes\"" else ""
     val protocolInfo = "http-get:*:$escapedMime:DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
-    return """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:dlna="urn:schemas-dlna-org:metadata-1-0/"><item id="0" parentID="-1" restricted="1"><dc:title>$escapedTitle</dc:title><upnp:class>$upnpClass</upnp:class><res$durationAttr protocolInfo="$protocolInfo">$escapedUrl</res></item></DIDL-Lite>"""
+    val creatorTag = if (!creator.isNullOrBlank()) "<dc:creator>${escapeXml(creator)}</dc:creator>" else ""
+    val albumArtTag = if (!albumArtUri.isNullOrBlank()) "<upnp:albumArtURI>${escapeXml(albumArtUri)}</upnp:albumArtURI>" else ""
+
+    return """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:dlna="urn:schemas-dlna-org:metadata-1-0/" xmlns:sec="http://www.sec.co.kr/"><item id="0" parentID="-1" restricted="1"><dc:title>$escapedTitle</dc:title>$creatorTag<upnp:class>$upnpClass</upnp:class>$albumArtTag<res$durationAttr$sizeAttr protocolInfo="$protocolInfo">$escapedUrl</res></item></DIDL-Lite>"""
   }
 
   fun formatDuration(durationMs: Long): String {
@@ -40,7 +47,7 @@ object DlnaMetadata {
     return String.format(Locale.ROOT, "%02d:%02d:%02d.%03d", hours, minutes, seconds, millis)
   }
 
-  private fun escapeXml(input: String): String =
+  fun escapeXml(input: String): String =
     input
       .replace("&", "&amp;")
       .replace("<", "&lt;")
@@ -48,3 +55,4 @@ object DlnaMetadata {
       .replace("\"", "&quot;")
       .replace("'", "&apos;")
 }
+

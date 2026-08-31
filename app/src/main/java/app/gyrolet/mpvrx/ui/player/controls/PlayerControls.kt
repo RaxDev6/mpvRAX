@@ -115,6 +115,7 @@ import app.gyrolet.mpvrx.preferences.AiPreferences
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.AudioPreferences
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
+import app.gyrolet.mpvrx.preferences.SeekbarColorConfig
 import app.gyrolet.mpvrx.preferences.SeekingStyle
 import app.gyrolet.mpvrx.preferences.PortraitPlaybackControlsPosition
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
@@ -229,7 +230,8 @@ fun PlayerControls(
   var isSeeking by remember { mutableStateOf(false) }
   val mpvSeeking by PlaybackSession.propBoolean["seeking"].collectAsState()
   val isSeekPending by viewModel.isSeekPending.collectAsState()
-  val isPlayerSeeking = isSeeking || (mpvSeeking ?: false) || isSeekPending
+  val seekThumbnailPreview by viewModel.seekThumbnailPreview.collectAsState()
+  val isPlayerSeeking = isSeeking || (mpvSeeking ?: false) || isSeekPending || seekThumbnailPreview.visible
 
   val isTorrentConnecting = torrentState is TorrentStreamingState.Connecting
   val isTorrentStreaming = torrentState is TorrentStreamingState.Streaming
@@ -513,7 +515,6 @@ fun PlayerControls(
           val bufferingIndicator = createRef()
           val skipSegmentChip = createRef()
           val seekbar = createRef()
-          val thumbnailPreview = createRef()
           val (playerUpdates) = createRefs()
           val (customLeftButtonsRef, customRightButtonsRef) = createRefs()
           val customButtonsPortraitRef = createRef()
@@ -1518,8 +1519,41 @@ fun PlayerControls(
             val timelineStartTimeColorInt by playerPreferences.timelineStartTimeColor.collectAsState()
             val timelineEndTimeColorInt by playerPreferences.timelineEndTimeColor.collectAsState()
             val seekbarProgressColorInt by playerPreferences.seekbarProgressColor.collectAsState()
+            val seekbarColorType by playerPreferences.seekbarColorType.collectAsState()
+            val seekbarGradientStartColor by playerPreferences.seekbarGradientStartColor.collectAsState()
+            val seekbarGradientEndColor by playerPreferences.seekbarGradientEndColor.collectAsState()
+            val seekbarGradientDirection by playerPreferences.seekbarGradientDirection.collectAsState()
+            val seekbarGradientApplyToActive by playerPreferences.seekbarGradientApplyToActive.collectAsState()
+            val seekbarGradientApplyToThumb by playerPreferences.seekbarGradientApplyToThumb.collectAsState()
+            val seekbarGradientApplyToBuffered by playerPreferences.seekbarGradientApplyToBuffered.collectAsState()
             val seekbarStyle by appearancePreferences.seekbarStyle.collectAsState()
             val useWavySeekbar by playerPreferences.useWavySeekbar.collectAsState()
+            val useSeekbarEmoji by appearancePreferences.useSeekbarEmoji.collectAsState()
+            val seekbarEmoji by appearancePreferences.seekbarEmoji.collectAsState()
+            var wasPlayingBeforeScrub by remember { mutableStateOf(false) }
+
+            val videoColorConfig =
+              remember(
+                seekbarColorType,
+                seekbarProgressColorInt,
+                seekbarGradientStartColor,
+                seekbarGradientEndColor,
+                seekbarGradientDirection,
+                seekbarGradientApplyToActive,
+                seekbarGradientApplyToThumb,
+                seekbarGradientApplyToBuffered,
+              ) {
+                SeekbarColorConfig(
+                  colorType = seekbarColorType,
+                  solidColor = if (seekbarProgressColorInt != 0) Color(seekbarProgressColorInt) else null,
+                  gradientStartColor = Color(seekbarGradientStartColor),
+                  gradientEndColor = Color(seekbarGradientEndColor),
+                  gradientDirection = seekbarGradientDirection,
+                  applyToActive = seekbarGradientApplyToActive,
+                  applyToThumb = seekbarGradientApplyToThumb,
+                  applyToBuffered = seekbarGradientApplyToBuffered,
+                )
+              }
 
             SeekbarWithTimers(
               position = precisePosition,
@@ -1527,9 +1561,15 @@ fun PlayerControls(
               duration = if (preciseDuration > 0) preciseDuration else duration?.toFloat() ?: 0f,
               onValueChange = {
                 if (!isSeekable) return@SeekbarWithTimers
-                isSeeking = true
-                resetControlsTimestamp = System.currentTimeMillis()
-                if (seekingStyle == SeekingStyle.PreviewScrubbing) {
+                if (!isSeeking) {
+                  isSeeking = true
+                  resetControlsTimestamp = System.currentTimeMillis()
+                  wasPlayingBeforeScrub = (paused == false)
+                  if (wasPlayingBeforeScrub) {
+                    PlaybackSession.command("set", "pause", "yes")
+                  }
+                }
+                if (seekingStyle == SeekingStyle.PopupStyle) {
                   viewModel.updateSeekThumbnailPreview(it, seekbarDuration)
                 } else {
                   viewModel.previewSeekTo(it.toDouble())
@@ -1538,11 +1578,14 @@ fun PlayerControls(
               onValueChangeFinished = { targetPosition ->
                 isSeeking = false
                 resetControlsTimestamp = System.currentTimeMillis()
-                if (seekingStyle == SeekingStyle.PreviewScrubbing) {
+                if (seekingStyle == SeekingStyle.PopupStyle) {
                   viewModel.hideSeekThumbnailPreview()
                 }
                 if (isSeekable) {
                   viewModel.seekTo(targetPosition.toDouble(), fast = false)
+                  if (wasPlayingBeforeScrub) {
+                    PlaybackSession.command("set", "pause", "no")
+                  }
                 }
                 viewModel.showControls()
               },
@@ -1557,6 +1600,8 @@ fun PlayerControls(
               paused = paused ?: false,
               seekbarStyle = seekbarStyle,
               useWavySeekbar = useWavySeekbar,
+              useSeekbarEmoji = if (seekbarStyle.supportsDotEmoji) useSeekbarEmoji else false,
+              seekbarEmoji = seekbarEmoji,
               loopStart = abLoopA?.toFloat(),
               loopEnd = abLoopB?.toFloat(),
               bufferDuration = null,
@@ -1565,27 +1610,10 @@ fun PlayerControls(
               startTimeTextColor = Color(timelineStartTimeColorInt),
               endTimeTextColor = Color(timelineEndTimeColorInt),
               seekbarProgressColor = if (seekbarProgressColorInt != 0) Color(seekbarProgressColorInt) else null,
+              colorConfig = videoColorConfig,
+              previewStateFlow = if (seekingStyle == SeekingStyle.PopupStyle && !areControlsLocked) viewModel.seekThumbnailPreview else null,
             )
           }
-
-          SeekThumbnailPreviewBubble(
-            previewStateFlow = viewModel.seekThumbnailPreview,
-            duration = seekbarDuration,
-            visible = seekingStyle == SeekingStyle.PreviewScrubbing && !areControlsLocked,
-            isPortrait = isPortrait,
-            chapters = seekbarChapters,
-            modifier =
-              Modifier
-                .then(navigationHorizontalPaddingModifier)
-                .zIndex(100f)
-                .constrainAs(thumbnailPreview) {
-                  start.linkTo(parent.start, spacing.large)
-                  end.linkTo(parent.end, spacing.large)
-                  bottom.linkTo(seekbar.top, 4.dp)
-                  width = Dimension.fillToConstraints
-                  height = Dimension.wrapContent
-                }.padding(horizontal = if (isPortrait) spacing.medium else 48.dp),
-          )
 
           AnimatedVisibility(
             visible = controlsShown && !areControlsLocked,

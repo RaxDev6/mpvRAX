@@ -54,6 +54,21 @@ private data class SettingsSearchListAnchor(
  */
 private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor>> =
   mapOf(
+    QuickSettingsScreen to
+      listOf(
+        SettingsSearchListAnchor(titleRes = R.string.pref_section_quick_settings, itemIndex = 0),
+        SettingsSearchListAnchor(titleRes = R.string.pref_player_orientation, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_speed_dialer_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_default_playback_speed_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_video_background_playback_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_auto_pip_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_player_seeking_style_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_player_gestures_horizontal_swipe_seek_sensitivity, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_audio_seekbar_style_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_seekbar_style_video_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_audio_pitch_correction_title, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_audio_background_playback_title, itemIndex = 1),
+      ),
     AppearancePreferencesScreen to
       listOf(
         SettingsSearchListAnchor(titleRes = R.string.pref_appearance_title, itemIndex = 0),
@@ -96,7 +111,6 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
         SettingsSearchListAnchor(titleRes = R.string.pref_advanced_notification_style, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.show_splash_ovals_on_double_tap_to_seek, itemIndex = 3),
         SettingsSearchListAnchor(titleRes = R.string.show_time_on_double_tap_to_seek, itemIndex = 3),
-        SettingsSearchListAnchor(titleRes = R.string.pref_player_use_precise_seeking, itemIndex = 3),
         SettingsSearchListAnchor(titleRes = R.string.pref_player_seeking_style_title, itemIndex = 3),
         SettingsSearchListAnchor(titleRes = R.string.pref_player_custom_skip_duration_title, itemIndex = 3),
         SettingsSearchListAnchor(titleRes = R.string.pref_online_skip_markers_title, itemIndex = 3),
@@ -118,7 +132,7 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
         SettingsSearchListAnchor(titleRes = R.string.pref_player_gestures_volume, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_player_gestures_pinch_to_zoom, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_player_gestures_horizontal_swipe_to_seek, itemIndex = 1),
-        SettingsSearchListAnchor(titleRes = R.string.pref_player_gestures_horizontal_swipe_sensitivity, itemIndex = 1),
+        SettingsSearchListAnchor(titleRes = R.string.pref_player_gestures_horizontal_swipe_seek_sensitivity, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_player_gestures_hold_for_multiple_speed, itemIndex = 1),
         SettingsSearchListAnchor(titleRes = R.string.pref_player_double_tap_seek_duration, itemIndex = 3),
         SettingsSearchListAnchor(titleRes = R.string.pref_double_tap_seek_area_width_title, itemIndex = 3),
@@ -149,6 +163,7 @@ private val settingsSearchListAnchors: Map<Screen, List<SettingsSearchListAnchor
         SettingsSearchListAnchor(titleRes = R.string.pref_audio_pitch_correction_title, itemIndex = 5),
         SettingsSearchListAnchor(titleRes = R.string.pref_audio_volume_normalization_title, itemIndex = 5),
         SettingsSearchListAnchor(titleRes = R.string.pref_audio_background_playback_title, itemIndex = 5),
+        SettingsSearchListAnchor(titleRes = R.string.pref_enable_audio_mini_player_title, itemIndex = 5),
         SettingsSearchListAnchor(titleRes = R.string.pref_audio_channels, itemIndex = 5),
         SettingsSearchListAnchor(titleRes = R.string.pref_audio_volume_boost_cap, itemIndex = 5),
       ),

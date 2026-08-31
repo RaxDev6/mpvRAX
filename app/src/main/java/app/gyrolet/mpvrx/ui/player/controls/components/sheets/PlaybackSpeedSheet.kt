@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,7 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,18 +48,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
-import app.gyrolet.mpvrx.presentation.components.PlayerSheet
+import app.gyrolet.mpvrx.presentation.components.PlayerFloatingSheet
 import app.gyrolet.mpvrx.presentation.components.RepeatingIconButton
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
-import app.gyrolet.mpvrx.ui.theme.spacing
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -91,56 +94,64 @@ fun PlaybackSpeedSheet(
     }
   }
 
-  PlayerSheet(onDismissRequest = onDismissRequest) {
+  PlayerFloatingSheet(
+    onDismissRequest = onDismissRequest,
+    modifier = modifier,
+  ) {
     Column(
       modifier =
-        modifier
+        Modifier
           .fillMaxWidth()
-          .padding(vertical = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+          .padding(horizontal = 18.dp, vertical = 12.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      // Speed Label and Value (clickable for custom speed input)
-      Row(
+      // Drag Handle
+      Box(
         modifier =
           Modifier
-            .fillMaxWidth()
-            .padding(horizontal = MaterialTheme.spacing.medium),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = stringResource(R.string.player_sheets_speed_slider_label),
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        Surface(
-          modifier =
-            Modifier
-              .clip(RoundedCornerShape(8.dp))
-              .clickable { showCustomSpeedDialog = true }
-              .padding(horizontal = 4.dp, vertical = 2.dp),
-          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-          shape = RoundedCornerShape(8.dp),
-        ) {
-          Text(
-            text = formatSpeed(speed),
-            style = MaterialTheme.typography.titleLarge,
+            .width(36.dp)
+            .height(4.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+      )
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      // Centered Speed Title
+      Text(
+        text = stringResource(R.string.player_sheets_speed_slider_label),
+        style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+        fontWeight = FontWeight.Normal,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+      )
+
+      Spacer(modifier = Modifier.height(2.dp))
+
+      // Large Centered Speed Value (Clickable for custom speed input)
+      Text(
+        text = formatSpeed(speed),
+        style =
+          MaterialTheme.typography.headlineMedium.copy(
+            fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-          )
-        }
-      }
+          ),
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        modifier =
+          Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { showCustomSpeedDialog = true }
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+      )
+
+      Spacer(modifier = Modifier.height(10.dp))
 
       // Continuous Slider and [-] / [+] Stepping Buttons (0.1x to 16.0x)
       Row(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(horizontal = MaterialTheme.spacing.medium),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         RepeatingIconButton(
           onClick = {
@@ -150,7 +161,11 @@ fun PlaybackSpeedSheet(
           },
           modifier = Modifier.size(36.dp),
         ) {
-          Icon(Icons.RoundedFilled.Remove, null, modifier = Modifier.size(20.dp))
+          Icon(
+            imageVector = Icons.RoundedFilled.Remove,
+            contentDescription = "Decrease speed",
+            modifier = Modifier.size(18.dp),
+          )
         }
 
         Slider(
@@ -161,6 +176,12 @@ fun PlaybackSpeedSheet(
           },
           valueRange = PlayerPreferences.MIN_SPEED..PlayerPreferences.MAX_SPEED,
           modifier = Modifier.weight(1f),
+          colors =
+            SliderDefaults.colors(
+              thumbColor = MaterialTheme.colorScheme.primary,
+              activeTrackColor = MaterialTheme.colorScheme.primary,
+              inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
         )
 
         RepeatingIconButton(
@@ -171,26 +192,29 @@ fun PlaybackSpeedSheet(
           },
           modifier = Modifier.size(36.dp),
         ) {
-          Icon(Icons.RoundedFilled.Add, null, modifier = Modifier.size(20.dp))
+          Icon(
+            imageVector = Icons.RoundedFilled.Add,
+            contentDescription = "Increase speed",
+            modifier = Modifier.size(18.dp),
+          )
         }
       }
 
-      // Speed Dialer Preset Buttons (Single Horizontally Scrollable Row showing 4 boxes at a time)
+      Spacer(modifier = Modifier.height(12.dp))
+
+      // Speed Preset Buttons (Single Horizontally Scrollable Row showing 4 boxes at a time)
       if (speedPresets.isNotEmpty()) {
         BoxWithConstraints(
           modifier = Modifier.fillMaxWidth(),
         ) {
-          val horizontalPadding = MaterialTheme.spacing.medium
           val itemSpacing = 8.dp
           val visibleCount = 4
           val totalGaps = itemSpacing * (visibleCount - 1)
-          val totalPadding = horizontalPadding * 2
-          val itemWidth = ((maxWidth - totalPadding - totalGaps) / visibleCount).coerceAtLeast(48.dp)
+          val itemWidth = ((maxWidth - totalGaps) / visibleCount).coerceAtLeast(54.dp)
 
           LazyRow(
             state = presetsListState,
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
           ) {
@@ -280,15 +304,15 @@ fun SpeedPresetButton(
   val shape = RoundedCornerShape(12.dp)
   val backgroundColor =
     if (isSelected) {
-      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
     } else {
-      MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
+      Color.Transparent
     }
   val borderColor =
     if (isSelected) {
       MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
     } else {
-      MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+      MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
     }
   val textColor =
     if (isSelected) {
@@ -301,7 +325,7 @@ fun SpeedPresetButton(
   Box(
     modifier =
       modifier
-        .height(38.dp)
+        .height(36.dp)
         .clip(shape)
         .background(backgroundColor)
         .border(BorderStroke(1.dp, borderColor), shape)
@@ -310,7 +334,7 @@ fun SpeedPresetButton(
   ) {
     Text(
       text = formatSpeed(speed),
-      style = MaterialTheme.typography.bodyMedium,
+      style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
       fontWeight = fontWeight,
       color = textColor,
       maxLines = 1,

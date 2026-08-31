@@ -9,7 +9,10 @@
 
 package app.gyrolet.mpvrx.ui.preferences
 
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -84,6 +87,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clip
 import app.gyrolet.mpvrx.preferences.AppFont
 import app.gyrolet.mpvrx.ui.theme.getFontFamily
+import app.gyrolet.mpvrx.utils.media.importCustomFontFile
 import me.zhanghai.compose.preference.ListPreference
 import me.zhanghai.compose.preference.Preference
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
@@ -328,6 +332,33 @@ object AppearancePreferencesScreen : Screen {
 
                   var isFontDialogOpen by rememberSaveable { mutableStateOf(false) }
                   val currentAppFont by preferences.appFont.collectAsState()
+                  val customAppFontName by preferences.customAppFontName.collectAsState()
+                  val customAppFontPath by preferences.customAppFontPath.collectAsState()
+
+                  val customAppFontLauncher =
+                    rememberLauncherForActivityResult(
+                      ActivityResultContracts.OpenDocument(),
+                    ) { uri: Uri? ->
+                      if (uri == null) return@rememberLauncherForActivityResult
+                      scope.launch {
+                        val entry = importCustomFontFile(context, uri)
+                        if (entry != null) {
+                          preferences.customAppFontPath.set(entry.file.absolutePath)
+                          preferences.customAppFontName.set(entry.familyName)
+                          preferences.appFont.set(AppFont.Custom)
+                          Toast.makeText(context, "App font set to ${entry.familyName}", Toast.LENGTH_SHORT).show()
+                        } else {
+                          Toast.makeText(context, "Failed to load font file", Toast.LENGTH_SHORT).show()
+                        }
+                      }
+                    }
+
+                  val displayFontTitle =
+                    if (currentAppFont == AppFont.Custom && customAppFontName.isNotBlank()) {
+                      "Custom ($customAppFontName)"
+                    } else {
+                      currentAppFont.title
+                    }
 
                   Preference(
                     modifier = Modifier.settingsSearchTarget(R.string.pref_appearance_app_font_title),
@@ -338,7 +369,7 @@ object AppearancePreferencesScreen : Screen {
                     },
                     summary = {
                       Text(
-                        text = currentAppFont.title,
+                        text = displayFontTitle,
                         color = MaterialTheme.colorScheme.outline,
                       )
                     },
@@ -348,9 +379,15 @@ object AppearancePreferencesScreen : Screen {
                   if (isFontDialogOpen) {
                     AppFontSelectionDialog(
                       selectedFont = currentAppFont,
+                      customFontName = customAppFontName,
+                      customFontPath = customAppFontPath,
                       onSelectFont = { font ->
                         preferences.appFont.set(font)
                         isFontDialogOpen = false
+                      },
+                      onAddCustomFont = {
+                        isFontDialogOpen = false
+                        customAppFontLauncher.launch(arrayOf("*/*"))
                       },
                       onDismiss = { isFontDialogOpen = false },
                     )
@@ -977,7 +1014,10 @@ object AppearancePreferencesScreen : Screen {
 @Composable
 fun AppFontSelectionDialog(
   selectedFont: AppFont,
+  customFontName: String = "",
+  customFontPath: String = "",
   onSelectFont: (AppFont) -> Unit,
+  onAddCustomFont: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   AlertDialog(
@@ -990,46 +1030,70 @@ fun AppFontSelectionDialog(
       )
     },
     text = {
-      LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        items(AppFont.entries.toTypedArray()) { font ->
-          val isSelected = font == selectedFont
-          val fontFamily = remember(font) { font.getFontFamily() }
+      Column(modifier = Modifier.fillMaxWidth()) {
+        LazyColumn(
+          modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+        ) {
+          items(AppFont.entries.toTypedArray()) { font ->
+            val isSelected = font == selectedFont
+            val fontFamily = remember(font, customFontPath) { font.getFontFamily(customFontPath) }
+            val itemTitle =
+              if (font == AppFont.Custom && customFontName.isNotBlank()) {
+                "Custom ($customFontName)"
+              } else {
+                font.title
+              }
 
-          Row(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { onSelectFont(font) }
-                .padding(vertical = 10.dp, horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            RadioButton(
-              selected = isSelected,
-              onClick = { onSelectFont(font) },
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(
-              modifier = Modifier.weight(1f),
+            Row(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(12.dp))
+                  .clickable { onSelectFont(font) }
+                  .padding(vertical = 10.dp, horizontal = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(
-                text = font.title,
-                fontFamily = fontFamily,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+              RadioButton(
+                selected = isSelected,
+                onClick = { onSelectFont(font) },
               )
-              Spacer(modifier = Modifier.height(2.dp))
-              Text(
-                text = font.previewText,
-                fontFamily = fontFamily,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline,
-              )
+              Spacer(modifier = Modifier.width(12.dp))
+              Column(
+                modifier = Modifier.weight(1f),
+              ) {
+                Text(
+                  text = itemTitle,
+                  fontFamily = fontFamily,
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                  color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                  text = font.previewText,
+                  fontFamily = fontFamily,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.outline,
+                )
+              }
             }
           }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        androidx.compose.material3.OutlinedButton(
+          onClick = onAddCustomFont,
+          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(12.dp),
+        ) {
+          Icon(
+            app.gyrolet.mpvrx.ui.icons.Icons.RoundedFilled.Add,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(text = "+ Add Custom Font File...")
         }
       }
     },

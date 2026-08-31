@@ -755,12 +755,7 @@ class MediaPlaybackService :
 
   private fun seekByConfiguredInterval(direction: Int) {
     val seconds = gesturePreferences.doubleTapToSeekDuration.get() * direction
-    val seekMode =
-      if (playerPreferences.usePreciseSeeking.get()) {
-        "relative+exact"
-      } else {
-        "relative"
-      }
+    val seekMode = "relative"
     PlaybackSession.command("seek", seconds.toString(), seekMode)
     refreshTransportControls()
   }
@@ -1025,7 +1020,7 @@ class MediaPlaybackService :
               currentPositionSeconds = resolvedPosition / 1000.0
               val timeStart = PlaybackSession.getPropertyDouble("time-start") ?: 0.0
               val seekTarget = currentPositionSeconds + timeStart
-              val seekMode = if (playerPreferences.usePreciseSeeking.get()) "absolute+exact" else "absolute"
+              val seekMode = "absolute"
               PlaybackSession.command("seek", seekTarget.toString(), seekMode)
               refreshTransportControls()
             }

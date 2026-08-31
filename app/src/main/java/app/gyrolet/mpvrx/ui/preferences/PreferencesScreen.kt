@@ -93,7 +93,7 @@ object PreferencesScreen : Screen {
     val configuration = LocalConfiguration.current
     val isTablet = configuration.smallestScreenWidthDp >= 600
 
-    var selectedScreen by remember { mutableStateOf<Screen>(AppearancePreferencesScreen) }
+    var selectedScreen by remember { mutableStateOf<Screen>(QuickSettingsScreen) }
 
     if (isTablet) {
       Row(modifier = Modifier.fillMaxSize()) {
@@ -198,6 +198,19 @@ object PreferencesScreen : Screen {
     val secureFolderPreferences = koinInject<SecureFolderPreferences>()
     val isSecureFolderEntryHidden by secureFolderPreferences.isEntryPointHidden.collectAsState()
     return listOf(
+      SettingsSection(
+        title = stringResource(R.string.pref_section_quick_settings),
+        tint = colorScheme.onSurfaceVariant,
+        items =
+          listOf(
+            SettingsDestination(
+              title = stringResource(R.string.pref_quick_settings_title),
+              summary = stringResource(R.string.pref_quick_settings_summary),
+              icon = Icons.RoundedFilled.Tune,
+              screen = QuickSettingsScreen,
+            ),
+          ),
+      ),
       SettingsSection(
         title = stringResource(R.string.pref_section_appearance),
         tint = colorScheme.onSurfaceVariant,

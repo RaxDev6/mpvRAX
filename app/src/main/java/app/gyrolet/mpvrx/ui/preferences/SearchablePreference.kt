@@ -316,18 +316,29 @@ object SearchablePreferences {
           screen = PlayerPreferencesScreen,
         ),
       )
+      // Quick Settings
       add(
         SearchablePreference(
-          titleRes = R.string.show_time_on_double_tap_to_seek,
-          keywords = listOf("time", "double tap", "seek", "overlay", "timestamp"),
-          category = "Player",
-          screen = PlayerPreferencesScreen,
+          titleRes = R.string.pref_enable_audio_mini_player_title,
+          summaryRes = R.string.pref_enable_audio_mini_player_summary,
+          keywords = listOf("audio", "mini", "player", "compact", "bottom", "bar"),
+          category = "Audio",
+          screen = AudioPreferencesScreen,
         ),
       )
       add(
         SearchablePreference(
-          titleRes = R.string.pref_player_use_precise_seeking,
-          keywords = listOf("precise", "seek", "keyframes", "accurate", "navigation"),
+          titleRes = R.string.pref_quick_settings_title,
+          summaryRes = R.string.pref_quick_settings_summary,
+          keywords = listOf("quick", "settings", "shortcuts", "orientation", "speed", "pip", "pitch", "seekbar"),
+          category = "Quick Settings",
+          screen = QuickSettingsScreen,
+        ),
+      )
+      add(
+        SearchablePreference(
+          titleRes = R.string.show_time_on_double_tap_to_seek,
+          keywords = listOf("time", "double tap", "seek", "overlay", "timestamp"),
           category = "Player",
           screen = PlayerPreferencesScreen,
         ),
@@ -346,6 +357,24 @@ object SearchablePreferences {
           titleRes = R.string.pref_timeline_time_text_color_title,
           summaryRes = R.string.pref_timeline_time_text_color_summary,
           keywords = listOf("timeline", "seekbar", "time", "color", "text", "start", "end", "progress", "bar", "track", "thumb", "timestamp", "left", "right", "seeking", "customization"),
+          category = "Layout",
+          screen = PlayerControlsPreferencesScreen,
+        ),
+      )
+      add(
+        SearchablePreference(
+          titleRes = R.string.pref_seekbar_dot_emoji_title,
+          summaryRes = R.string.pref_seekbar_dot_emoji_summary,
+          keywords = listOf("seekbar", "dot", "emoji", "thumb", "timeline", "basketball", "custom emoji", "player", "audio", "icon"),
+          category = "Layout",
+          screen = PlayerControlsPreferencesScreen,
+        ),
+      )
+      add(
+        SearchablePreference(
+          titleRes = R.string.pref_seekbar_choose_emoji_title,
+          summaryRes = R.string.pref_seekbar_dot_emoji_summary,
+          keywords = listOf("choose emoji", "seekbar emoji", "custom emoji", "thumb", "dot", "emoji picker", "popular emoji"),
           category = "Layout",
           screen = PlayerControlsPreferencesScreen,
         ),
@@ -472,11 +501,20 @@ object SearchablePreferences {
       )
       add(
         SearchablePreference(
-          titleRes = R.string.pref_player_gestures_horizontal_swipe_sensitivity,
-          summaryRes = R.string.pref_player_gestures_horizontal_swipe_sensitivity_summary,
-          keywords = listOf("horizontal", "swipe", "sensitivity", "seek", "distance", "speed"),
+          titleRes = R.string.pref_player_gestures_horizontal_swipe_seek_sensitivity,
+          summaryRes = R.string.pref_player_gestures_horizontal_swipe_seek_sensitivity_summary,
+          keywords = listOf("horizontal", "swipe", "sensitivity", "seek", "distance", "speed", "playback", "time"),
           category = "Gestures",
           screen = GesturePreferencesScreen,
+        ),
+      )
+      add(
+        SearchablePreference(
+          titleRes = R.string.pref_player_gestures_horizontal_swipe_seek_sensitivity,
+          summaryRes = R.string.pref_player_gestures_horizontal_swipe_seek_sensitivity_summary,
+          keywords = listOf("horizontal", "swipe", "sensitivity", "seek", "distance", "speed", "playback", "time", "quick"),
+          category = "Quick Settings",
+          screen = QuickSettingsScreen,
         ),
       )
       add(

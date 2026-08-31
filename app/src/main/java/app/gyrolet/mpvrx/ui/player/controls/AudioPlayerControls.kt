@@ -27,8 +27,12 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -57,10 +61,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.withFrameMillis
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import app.gyrolet.mpvrx.preferences.AudioSeekbarStyle
+import app.gyrolet.mpvrx.preferences.SeekbarColorConfig
+import app.gyrolet.mpvrx.preferences.SeekbarColorType
 import kotlinx.coroutines.isActive
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -168,6 +176,7 @@ import app.gyrolet.mpvrx.ui.player.RepeatMode
 import app.gyrolet.mpvrx.ui.player.Sheets
 import app.gyrolet.mpvrx.ui.player.controls.components.AbLoopIcon
 import app.gyrolet.mpvrx.ui.player.controls.components.SeekbarWithTimers
+import app.gyrolet.mpvrx.ui.player.controls.components.drawSeekbarThumb
 import app.gyrolet.mpvrx.ui.player.visualizer.AudioFeatures
 import app.gyrolet.mpvrx.ui.player.visualizer.AudioSpectrumAnalyzer
 import app.gyrolet.mpvrx.ui.player.visualizer.BlobOverlay
@@ -294,15 +303,21 @@ private fun AudioProgressBar(
   position: Float,
   duration: Float,
   bufferPosition: Float?,
-  seekbarStyle: AudioSeekbarStyle = AudioSeekbarStyle.Timeline,
+  seekbarStyle: AudioSeekbarStyle = AudioSeekbarStyle.Normal,
+  useSeekbarEmoji: Boolean = false,
+  seekbarEmoji: String = "🏀",
+  colorConfig: SeekbarColorConfig = SeekbarColorConfig(solidColor = Color.Unspecified),
   isPaused: Boolean = false,
+  features: AudioFeatures? = null,
   onSeek: (Float) -> Unit,
   onSeekFinished: (Float) -> Unit,
   activeColor: Color,
   inactiveColor: Color,
   bufferedColor: Color,
-  textColor: Color,
-  modifier: Modifier = Modifier
+  textColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+  startTimeColor: Color = textColor,
+  endTimeColor: Color = textColor,
+  modifier: Modifier = Modifier,
 ) {
   var isDragging by remember { mutableStateOf(false) }
   var dragPosition by remember { mutableFloatStateOf(position) }
@@ -329,14 +344,16 @@ private fun AudioProgressBar(
     label = "audio_thumb_interaction",
   )
 
-  val isWavyStyle = seekbarStyle == AudioSeekbarStyle.Timeline || seekbarStyle == AudioSeekbarStyle.Wavy
-  val waveLengthDp = if (seekbarStyle == AudioSeekbarStyle.Timeline) 42f else 46f
-  val waveAmplitudeDp = if (seekbarStyle == AudioSeekbarStyle.Timeline) 4.2f else 7.5f
-  val strokeWidthDp = if (seekbarStyle == AudioSeekbarStyle.Timeline) 3.2f else 3.5f
+  val isTallReactive = false
+
+  val isWavyStyle = seekbarStyle == AudioSeekbarStyle.WaveDot
+  val waveLengthDp = 38f
+  val waveAmplitudeDp = 4.8f
+  val phaseSpeedDp = 16f
 
   val density = LocalDensity.current
   val waveLengthPx = with(density) { waveLengthDp.dp.toPx() }
-  val phaseSpeedPx = with(density) { 14.dp.toPx() }
+  val phaseSpeedPx = with(density) { phaseSpeedDp.dp.toPx() }
 
   var phaseOffset by remember { mutableFloatStateOf(0f) }
   LaunchedEffect(isPaused, seekbarStyle) {
@@ -365,7 +382,7 @@ private fun AudioProgressBar(
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(32.dp)
+        .height(if (isTallReactive) 68.dp else 32.dp)
         .pointerInput(duration) {
           if (duration <= 0f) return@pointerInput
           awaitPointerEventScope {
@@ -396,80 +413,24 @@ private fun AudioProgressBar(
         },
       contentAlignment = Alignment.Center
     ) {
-      Canvas(modifier = Modifier.fillMaxWidth().height(28.dp)) {
+      Canvas(modifier = Modifier.fillMaxWidth().height(if (isTallReactive) 64.dp else 28.dp)) {
         val width = size.width
         val height = size.height
         val centerY = height / 2f
         val playedPx = progressFraction * width
-        val bufferPx = bufferFraction * width
+        
+        val activeBrush = colorConfig.createActiveBrush(width, height, activeColor)
+        val defaultThumbRadius = 7.dp.toPx()
+        val thumbRadiusForCalc = defaultThumbRadius + (1.5.dp.toPx() * animatedInteraction)
+        val thumbCenterForCalc = Offset(playedPx, if (isTallReactive) height - 6.dp.toPx() else centerY)
+        val thumbBrush =
+          if (colorConfig.colorType == SeekbarColorType.Gradient && colorConfig.applyToThumb) {
+            colorConfig.createThumbBrush(thumbCenterForCalc, thumbRadiusForCalc, activeColor)
+          } else {
+            null
+          }
 
         when (seekbarStyle) {
-          AudioSeekbarStyle.Timeline -> {
-            val strokeWidthPx = 3.2.dp.toPx()
-            // 1. Draw unplayed straight line
-            if (playedPx < width) {
-              drawLine(
-                color = inactiveColor,
-                start = Offset(playedPx, centerY),
-                end = Offset(width, centerY),
-                strokeWidth = strokeWidthPx,
-                cap = StrokeCap.Round,
-              )
-            }
-
-            // 2. Draw active wavy path
-            if (playedPx > 0.5f) {
-              wavyPath.reset()
-              wavyPath.moveTo(0f, centerY)
-
-              val step = 2.5.dp.toPx()
-              val decayDist = (waveLengthPx * 1.1f).coerceAtLeast(1f)
-              val fadeInDist = (waveLengthPx * 0.7f).coerceAtLeast(1f)
-              val amplitudePx = waveAmplitudeDp.dp.toPx()
-
-              var x = 0f
-              while (x < playedPx) {
-                val startEnv = (x / fadeInDist).coerceIn(0f, 1f)
-                val endEnv = ((playedPx - x) / decayDist).coerceIn(0f, 1f)
-                val smoothStart = startEnv * startEnv * (3f - 2f * startEnv)
-                val smoothEnd = endEnv * endEnv * (3f - 2f * endEnv)
-                val env = smoothStart * smoothEnd
-
-                val rad = ((x - phaseOffset) / waveLengthPx) * (2f * Math.PI.toFloat())
-                val y = centerY + kotlin.math.sin(rad) * amplitudePx * env
-                wavyPath.lineTo(x, y)
-                x += step
-              }
-              wavyPath.lineTo(playedPx, centerY)
-
-              drawPath(
-                path = wavyPath,
-                color = activeColor,
-                style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-              )
-            }
-
-            // 3. Glowing halo seek dot (thumb)
-            val baseThumbRadius = 6.5.dp.toPx()
-            val thumbRadius = baseThumbRadius + (2.dp.toPx() * animatedInteraction)
-            val dotCenter = Offset(playedPx, centerY)
-
-            drawCircle(
-              color = activeColor.copy(alpha = 0.18f + 0.08f * animatedInteraction),
-              radius = thumbRadius * 2.1f,
-              center = dotCenter,
-            )
-            drawCircle(
-              color = activeColor.copy(alpha = 0.32f + 0.10f * animatedInteraction),
-              radius = thumbRadius * 1.48f,
-              center = dotCenter,
-            )
-            drawCircle(
-              color = activeColor,
-              radius = thumbRadius,
-              center = dotCenter,
-            )
-          }
           AudioSeekbarStyle.Normal -> {
             val strokeWidthPx = 3.2.dp.toPx()
             if (playedPx < width) {
@@ -483,7 +444,7 @@ private fun AudioProgressBar(
             }
             if (playedPx > 0f) {
               drawLine(
-                color = activeColor,
+                brush = activeBrush,
                 start = Offset(0f, centerY),
                 end = Offset(playedPx, centerY),
                 strokeWidth = strokeWidthPx,
@@ -492,69 +453,13 @@ private fun AudioProgressBar(
             }
             val baseThumbRadius = 6.5.dp.toPx()
             val thumbRadius = baseThumbRadius + (2.dp.toPx() * animatedInteraction)
-            drawCircle(
-              color = activeColor,
-              radius = thumbRadius,
+            drawSeekbarThumb(
               center = Offset(playedPx, centerY),
-            )
-          }
-          AudioSeekbarStyle.Wavy -> {
-            val strokeWidthPx = 3.5.dp.toPx()
-            if (playedPx < width) {
-              drawLine(
-                color = inactiveColor,
-                start = Offset(playedPx, centerY),
-                end = Offset(width, centerY),
-                strokeWidth = strokeWidthPx,
-                cap = StrokeCap.Round,
-              )
-            }
-            if (playedPx > 0.5f) {
-              wavyPath.reset()
-              wavyPath.moveTo(0f, centerY)
-              val step = 2.5.dp.toPx()
-              val decayDist = (waveLengthPx * 1.1f).coerceAtLeast(1f)
-              val fadeInDist = (waveLengthPx * 0.7f).coerceAtLeast(1f)
-              val amplitudePx = waveAmplitudeDp.dp.toPx()
-
-              var x = 0f
-              while (x < playedPx) {
-                val startEnv = (x / fadeInDist).coerceIn(0f, 1f)
-                val endEnv = ((playedPx - x) / decayDist).coerceIn(0f, 1f)
-                val smoothStart = startEnv * startEnv * (3f - 2f * startEnv)
-                val smoothEnd = endEnv * endEnv * (3f - 2f * endEnv)
-                val env = smoothStart * smoothEnd
-
-                val rad = ((x - phaseOffset) / waveLengthPx) * (2f * Math.PI.toFloat())
-                val y = centerY + kotlin.math.sin(rad) * amplitudePx * env
-                wavyPath.lineTo(x, y)
-                x += step
-              }
-              wavyPath.lineTo(playedPx, centerY)
-
-              drawPath(
-                path = wavyPath,
-                color = activeColor,
-                style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-              )
-            }
-            val baseThumbRadius = 6.5.dp.toPx()
-            val thumbRadius = baseThumbRadius + (2.dp.toPx() * animatedInteraction)
-            val dotCenter = Offset(playedPx, centerY)
-            drawCircle(
-              color = activeColor.copy(alpha = 0.18f + 0.08f * animatedInteraction),
-              radius = thumbRadius * 2.1f,
-              center = dotCenter,
-            )
-            drawCircle(
-              color = activeColor.copy(alpha = 0.32f + 0.10f * animatedInteraction),
-              radius = thumbRadius * 1.48f,
-              center = dotCenter,
-            )
-            drawCircle(
-              color = activeColor,
               radius = thumbRadius,
-              center = dotCenter,
+              color = activeColor,
+              brush = thumbBrush,
+              useEmoji = useSeekbarEmoji,
+              emoji = seekbarEmoji,
             )
           }
           AudioSeekbarStyle.Standard -> {
@@ -566,29 +471,35 @@ private fun AudioProgressBar(
             val thumbStart = (playedPx - gapHalf).coerceIn(0f, width)
             val thumbEnd = (playedPx + gapHalf).coerceIn(0f, width)
 
-            // Inactive track
             drawRoundRect(
               color = inactiveColor,
               topLeft = Offset(thumbEnd, centerY - radius),
               size = Size((width - thumbEnd).coerceAtLeast(0f), trackH),
               cornerRadius = CornerRadius(radius),
             )
-            // Active track
             if (thumbStart > 0f) {
               drawRoundRect(
-                color = activeColor,
+                brush = activeBrush,
                 topLeft = Offset(0f, centerY - radius),
                 size = Size(thumbStart, trackH),
                 cornerRadius = CornerRadius(radius),
               )
             }
-            // Vertical thumb bar
-            drawRoundRect(
-              color = activeColor,
-              topLeft = Offset(playedPx - thumbW / 2f, centerY - thumbH / 2f),
-              size = Size(thumbW, thumbH),
-              cornerRadius = CornerRadius(thumbW / 2f),
-            )
+            if (thumbBrush != null) {
+              drawRoundRect(
+                brush = thumbBrush,
+                topLeft = Offset(playedPx - thumbW / 2f, centerY - thumbH / 2f),
+                size = Size(thumbW, thumbH),
+                cornerRadius = CornerRadius(thumbW / 2f),
+              )
+            } else {
+              drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(playedPx - thumbW / 2f, centerY - thumbH / 2f),
+                size = Size(thumbW, thumbH),
+                cornerRadius = CornerRadius(thumbW / 2f),
+              )
+            }
           }
           AudioSeekbarStyle.Thick -> {
             val trackH = 16.dp.toPx()
@@ -599,51 +510,90 @@ private fun AudioProgressBar(
             val thumbStart = (playedPx - gapHalf).coerceIn(0f, width)
             val thumbEnd = (playedPx + gapHalf).coerceIn(0f, width)
 
-            // Inactive track
             drawRoundRect(
               color = inactiveColor,
               topLeft = Offset(thumbEnd, centerY - radius),
               size = Size((width - thumbEnd).coerceAtLeast(0f), trackH),
               cornerRadius = CornerRadius(radius),
             )
-            // Active track
             if (thumbStart > 0f) {
               drawRoundRect(
-                color = activeColor,
+                brush = activeBrush,
                 topLeft = Offset(0f, centerY - radius),
                 size = Size(thumbStart, trackH),
                 cornerRadius = CornerRadius(radius),
               )
             }
-            // Vertical thumb bar
-            drawRoundRect(
-              color = activeColor,
-              topLeft = Offset(playedPx - thumbW / 2f, centerY - thumbH / 2f),
-              size = Size(thumbW, thumbH),
-              cornerRadius = CornerRadius(thumbW / 2f),
-            )
-          }
-          AudioSeekbarStyle.Slim -> {
-            val trackH = 10.dp.toPx()
-            val radius = trackH / 2f
-
-            // Inactive full background
-            drawRoundRect(
-              color = inactiveColor,
-              topLeft = Offset(0f, centerY - radius),
-              size = Size(width, trackH),
-              cornerRadius = CornerRadius(radius),
-            )
-            // Active track
-            if (playedPx > 0f) {
+            if (thumbBrush != null) {
+              drawRoundRect(
+                brush = thumbBrush,
+                topLeft = Offset(playedPx - thumbW / 2f, centerY - thumbH / 2f),
+                size = Size(thumbW, thumbH),
+                cornerRadius = CornerRadius(thumbW / 2f),
+              )
+            } else {
               drawRoundRect(
                 color = activeColor,
-                topLeft = Offset(0f, centerY - radius),
-                size = Size(playedPx, trackH),
-                cornerRadius = CornerRadius(radius),
+                topLeft = Offset(playedPx - thumbW / 2f, centerY - thumbH / 2f),
+                size = Size(thumbW, thumbH),
+                cornerRadius = CornerRadius(thumbW / 2f),
               )
             }
           }
+          AudioSeekbarStyle.WaveDot -> {
+            val strokeWidthPx = with(density) { 3.8.dp.toPx() }
+            val unplayedStrokeWidthPx = with(density) { 3.4.dp.toPx() }
+            val amplitudePx = with(density) { 4.8.dp.toPx() }
+
+            if (playedPx < width) {
+              drawLine(
+                color = inactiveColor,
+                start = Offset(playedPx, centerY),
+                end = Offset(width, centerY),
+                strokeWidth = unplayedStrokeWidthPx,
+                cap = StrokeCap.Round,
+              )
+            }
+
+            if (playedPx > 0.5f) {
+              wavyPath.reset()
+              val step = 2.dp.toPx()
+
+              val startRad = ((0f - phaseOffset) / waveLengthPx) * (2f * Math.PI.toFloat())
+              val startY = centerY + kotlin.math.sin(startRad) * amplitudePx
+              wavyPath.moveTo(0f, startY)
+
+              var x = step
+              while (x < playedPx) {
+                val rad = ((x - phaseOffset) / waveLengthPx) * (2f * Math.PI.toFloat())
+                val y = centerY + kotlin.math.sin(rad) * amplitudePx
+                wavyPath.lineTo(x, y)
+                x += step
+              }
+              val endRad = ((playedPx - phaseOffset) / waveLengthPx) * (2f * Math.PI.toFloat())
+              val endY = centerY + kotlin.math.sin(endRad) * amplitudePx
+              wavyPath.lineTo(playedPx, endY)
+              wavyPath.lineTo(playedPx, centerY)
+
+              drawPath(
+                path = wavyPath,
+                brush = activeBrush,
+                style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+              )
+            }
+
+            val baseThumbRadius = 7.5.dp.toPx()
+            val thumbRadius = baseThumbRadius + (1.5.dp.toPx() * animatedInteraction)
+            drawSeekbarThumb(
+              center = Offset(playedPx, centerY),
+              radius = thumbRadius,
+              color = activeColor,
+              brush = thumbBrush,
+              useEmoji = useSeekbarEmoji,
+              emoji = seekbarEmoji,
+            )
+          }
+          else -> {}
         }
       }
     }
@@ -658,15 +608,56 @@ private fun AudioProgressBar(
       Text(
         text = formatSec(displayPosition.toLong()),
         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-        color = textColor
+        color = startTimeColor,
       )
       Text(
         text = formatSec(duration.toLong()),
         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-        color = textColor
+        color = endTimeColor,
       )
     }
   }
+}
+
+@Composable
+fun AudioSeekbarStyleLivePreview(
+  style: AudioSeekbarStyle,
+  useSeekbarEmoji: Boolean = false,
+  seekbarEmoji: String = "🏀",
+  colorConfig: SeekbarColorConfig = SeekbarColorConfig(),
+  modifier: Modifier = Modifier,
+) {
+  val infiniteTransition = rememberInfiniteTransition(label = "audio_seekbar_live_preview")
+  val animatedProgress by infiniteTransition.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec =
+      infiniteRepeatable(
+        animation = tween(4000, easing = LinearEasing),
+        repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+      ),
+    label = "audio_live_preview_progress",
+  )
+
+  val previewFeatures = rememberAudioVisualizerFeatures(isPlaying = true, volumeScale = 1f)
+
+  AudioProgressBar(
+    position = animatedProgress * 100f,
+    duration = 100f,
+    bufferPosition = null,
+    seekbarStyle = style,
+    useSeekbarEmoji = useSeekbarEmoji,
+    seekbarEmoji = seekbarEmoji,
+    colorConfig = colorConfig,
+    isPaused = false,
+    features = previewFeatures,
+    onSeek = {},
+    onSeekFinished = {},
+    activeColor = MaterialTheme.colorScheme.primary,
+    inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
+    bufferedColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+    modifier = modifier,
+  )
 }
 
 private enum class CoverSwipeDirection {
@@ -1570,19 +1561,64 @@ fun AudioPlayerControls(
       val demuxerCacheTime by PlaybackSession.propDouble["demuxer-cache-time"].collectAsState()
       val bufferPosSec = demuxerCacheTime?.toFloat()?.takeIf { it > 0f && !it.isNaN() && !it.isInfinite() }
       val audioSeekbarStyle by audioPreferences.audioSeekbarStyle.collectAsState()
+      val useAudioSeekbarEmoji by audioPreferences.useAudioSeekbarEmoji.collectAsState()
+      val audioSeekbarEmoji by audioPreferences.audioSeekbarEmoji.collectAsState()
+      val timelineStartTimeColorInt by playerPreferences.timelineStartTimeColor.collectAsState()
+      val timelineEndTimeColorInt by playerPreferences.timelineEndTimeColor.collectAsState()
+      val audioSeekbarProgressColorInt by audioPreferences.audioSeekbarProgressColor.collectAsState()
+      val audioSeekbarColorType by audioPreferences.audioSeekbarColorType.collectAsState()
+      val audioSeekbarGradientStartColor by audioPreferences.audioSeekbarGradientStartColor.collectAsState()
+      val audioSeekbarGradientEndColor by audioPreferences.audioSeekbarGradientEndColor.collectAsState()
+      val audioSeekbarGradientDirection by audioPreferences.audioSeekbarGradientDirection.collectAsState()
+      val audioSeekbarGradientApplyToActive by audioPreferences.audioSeekbarGradientApplyToActive.collectAsState()
+      val audioSeekbarGradientApplyToThumb by audioPreferences.audioSeekbarGradientApplyToThumb.collectAsState()
+      val audioSeekbarGradientApplyToBuffered by audioPreferences.audioSeekbarGradientApplyToBuffered.collectAsState()
+
+      val resolvedSeekbarColor = if (audioSeekbarProgressColorInt != 0) Color(audioSeekbarProgressColorInt) else activeAccentColor
+      val startTimeColor = Color(timelineStartTimeColorInt)
+      val endTimeColor = Color(timelineEndTimeColorInt)
+
+      val audioColorConfig =
+        remember(
+          audioSeekbarColorType,
+          audioSeekbarProgressColorInt,
+          audioSeekbarGradientStartColor,
+          audioSeekbarGradientEndColor,
+          audioSeekbarGradientDirection,
+          audioSeekbarGradientApplyToActive,
+          audioSeekbarGradientApplyToThumb,
+          audioSeekbarGradientApplyToBuffered,
+          activeAccentColor,
+        ) {
+          SeekbarColorConfig(
+            colorType = audioSeekbarColorType,
+            solidColor = if (audioSeekbarProgressColorInt != 0) Color(audioSeekbarProgressColorInt) else activeAccentColor,
+            gradientStartColor = Color(audioSeekbarGradientStartColor),
+            gradientEndColor = Color(audioSeekbarGradientEndColor),
+            gradientDirection = audioSeekbarGradientDirection,
+            applyToActive = audioSeekbarGradientApplyToActive,
+            applyToThumb = audioSeekbarGradientApplyToThumb,
+            applyToBuffered = audioSeekbarGradientApplyToBuffered,
+          )
+        }
 
       AudioProgressBar(
         position = currentPosSec,
         duration = currentDurSec.coerceAtLeast(1f),
         bufferPosition = bufferPosSec,
         seekbarStyle = audioSeekbarStyle,
+        useSeekbarEmoji = if (audioSeekbarStyle.supportsDotEmoji) useAudioSeekbarEmoji else false,
+        seekbarEmoji = audioSeekbarEmoji,
+        colorConfig = audioColorConfig,
         isPaused = paused ?: false,
+        features = visualizerFeatures,
         onSeek = { value -> viewModel.previewSeekTo(value.toDouble()) },
         onSeekFinished = { targetPosition -> viewModel.seekTo(targetPosition, fast = false) },
-        activeColor = activeAccentColor,
+        activeColor = resolvedSeekbarColor,
         inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
-        bufferedColor = activeAccentColor.copy(alpha = 0.45f),
-        textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        bufferedColor = resolvedSeekbarColor.copy(alpha = 0.45f),
+        startTimeColor = startTimeColor,
+        endTimeColor = endTimeColor,
         modifier = Modifier.fillMaxWidth(),
       )
     }
@@ -1676,7 +1712,7 @@ fun AudioPlayerControls(
         ) {
           Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Icon(
-              imageVector = Icons.RoundedFilled.Equalizer,
+              Icons.RoundedFilled.Equalizer,
               contentDescription = "Equalizer",
               tint = MaterialTheme.colorScheme.onSurface,
               modifier = Modifier.size(24.dp),
@@ -2405,7 +2441,7 @@ private fun UpNextPlaylistItemRow(
                 contentAlignment = Alignment.Center,
               ) {
                 Icon(
-                  imageVector = Icons.RoundedFilled.Equalizer,
+                  Icons.RoundedFilled.Equalizer,
                   contentDescription = "Now Playing",
                   tint = MaterialTheme.colorScheme.primary,
                   modifier = Modifier.size(22.dp),
@@ -2415,7 +2451,7 @@ private fun UpNextPlaylistItemRow(
           } else {
             if (isPlaying) {
               Icon(
-                imageVector = Icons.RoundedFilled.Equalizer,
+                Icons.RoundedFilled.Equalizer,
                 contentDescription = "Now Playing",
                 tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(22.dp),

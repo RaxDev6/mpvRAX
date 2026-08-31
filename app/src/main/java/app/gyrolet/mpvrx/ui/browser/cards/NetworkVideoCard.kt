@@ -49,6 +49,7 @@ import app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.ui.browser.components.VideoQualityBadge
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.theme.AppShapeScale
@@ -176,6 +177,10 @@ fun NetworkVideoCard(
               tint = MaterialTheme.colorScheme.secondary,
             )
           }
+          VideoQualityBadge(
+            qualityLabel = null,
+            modifier = Modifier.align(Alignment.TopEnd),
+          )
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -270,6 +275,10 @@ fun NetworkVideoCard(
               tint = MaterialTheme.colorScheme.secondary,
             )
           }
+          VideoQualityBadge(
+            qualityLabel = null,
+            modifier = Modifier.align(Alignment.TopEnd),
+          )
         }
         Spacer(modifier = Modifier.width(16.dp))
         Column(

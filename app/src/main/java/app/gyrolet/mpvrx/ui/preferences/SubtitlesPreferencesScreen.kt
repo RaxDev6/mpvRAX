@@ -75,6 +75,7 @@ import app.gyrolet.mpvrx.ui.utils.LocalBackStack
 import app.gyrolet.mpvrx.ui.utils.LocalShowSettingsBackArrow
 import app.gyrolet.mpvrx.ui.utils.popSafely
 import app.gyrolet.mpvrx.utils.media.copyFontsFromDirectory
+import app.gyrolet.mpvrx.utils.media.importCustomFontFile
 import app.gyrolet.mpvrx.utils.media.loadCustomFontEntries
 import app.gyrolet.mpvrx.utils.media.resolveSubtitleStorageDirectory
 import com.github.k1rakishou.fsaf.FileManager
@@ -145,6 +146,23 @@ object SubtitlesPreferencesScreen : Screen {
         val uriString = uri.toString()
         preferences.fontsFolder.set(uriString)
         reloadFontsFrom(uriString)
+      }
+
+    val singleFontFilePicker =
+      rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+      ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+          val entry = importCustomFontFile(context, uri)
+          if (entry != null) {
+            preferences.font.set(entry.familyName)
+            fontRefreshKey++
+            Toast.makeText(context, "Added subtitle font: ${entry.familyName}", Toast.LENGTH_SHORT).show()
+          } else {
+            Toast.makeText(context, "Failed to load font file", Toast.LENGTH_SHORT).show()
+          }
+        }
       }
 
     Scaffold(
@@ -358,6 +376,26 @@ object SubtitlesPreferencesScreen : Screen {
                   )
                 },
                 onClick = { fontFolderPicker.launch(null) },
+              )
+
+              PreferenceDivider()
+
+              Preference(
+                title = { Text("+ Add Custom Font File...") },
+                summary = {
+                  Text(
+                    "Manually select a .ttf or .otf font file from storage",
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                icon = {
+                  Icon(
+                    Icons.RoundedFilled.Add,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                  )
+                },
+                onClick = { singleFontFilePicker.launch(arrayOf("*/*")) },
               )
 
               PreferenceDivider()

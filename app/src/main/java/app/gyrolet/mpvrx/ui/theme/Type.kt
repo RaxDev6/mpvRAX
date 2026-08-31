@@ -204,7 +204,7 @@ val PlusJakartaSans =
     Font(resId = R.font.font_plus_jakarta_sans, weight = FontWeight.ExtraBold),
   )
 
-fun app.gyrolet.mpvrx.preferences.AppFont.getFontFamily(): FontFamily =
+fun app.gyrolet.mpvrx.preferences.AppFont.getFontFamily(customFontPath: String = ""): FontFamily =
   when (this) {
     app.gyrolet.mpvrx.preferences.AppFont.SystemDefault -> FontFamily.Default
     app.gyrolet.mpvrx.preferences.AppFont.ReferenceFont -> GoogleSansRounded
@@ -213,6 +213,18 @@ fun app.gyrolet.mpvrx.preferences.AppFont.getFontFamily(): FontFamily =
     app.gyrolet.mpvrx.preferences.AppFont.Roboto -> RobotoFlex
     app.gyrolet.mpvrx.preferences.AppFont.NunitoSans -> NunitoSans
     app.gyrolet.mpvrx.preferences.AppFont.PlusJakartaSans -> PlusJakartaSans
+    app.gyrolet.mpvrx.preferences.AppFont.Custom -> {
+      if (customFontPath.isNotBlank()) {
+        val file = java.io.File(customFontPath)
+        if (file.exists()) {
+          runCatching { FontFamily(Font(file)) }.getOrNull() ?: FontFamily.Default
+        } else {
+          FontFamily.Default
+        }
+      } else {
+        FontFamily.Default
+      }
+    }
   }
 
 fun createTypography(fontFamily: FontFamily): Typography {

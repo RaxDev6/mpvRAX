@@ -17,7 +17,7 @@
   <string name="pref_appearance_amoled_mode_title">Mode noir AMOLED</string>
   <string name="pref_appearance_amoled_mode_summary">Utiliser un arrière-plan noir pur pour les thèmes sombres</string>
   <string name="pref_appearance_system_font_title">Utiliser la police système</string>
-  <string name="pref_appearance_system_font_summary">Utiliser la police système Android dans mpvRx à la place de Google Sans Flex</string>
+  <string name="pref_appearance_system_font_summary">Utiliser la police système Android dans MpvRax à la place de Google Sans Flex</string>
   <string name="pref_appearance_material_you_title">Material You</string>
   <string name="pref_appearance_material_you_summary">Activer les couleurs dynamiques</string>
   <string name="pref_appearance_material_you_summary_disabled">Disponible uniquement sur Android 12 et versions ultérieures</string>
@@ -78,6 +78,10 @@
   <string name="theme_cloudflare">Cloudflare</string>
   <string name="theme_cotton_candy">Barbe à papa</string>
   <string name="theme_doom">Doom</string>
+  <string name="theme_basketball">Basketball</string>
+  <string name="theme_football">Football</string>
+  <string name="theme_sketch_art">Art du croquis</string>
+  <string name="theme_love">Amour</string>
   <string name="theme_green_apple">Pomme verte</string>
   <string name="theme_lavender">Lavande</string>
   <string name="theme_midnight">Minuit</string>
@@ -190,8 +194,9 @@
   <string name="pref_player_gestures_horizontal_swipe_to_seek">Glissement horizontal pour rechercher</string>
   <string name="pref_player_gestures_horizontal_swipe_to_seek_summary">Glissez à gauche ou à droite sur l’écran pour avancer ou reculer</string>
   <string name="pref_player_gestures_enable_center_swipe_up_gesture">Glisser vers le haut au centre pour la liste de lecture</string>
-  <string name="pref_player_gestures_horizontal_swipe_sensitivity">Sensibilité du glissement horizontal</string>
-  <string name="pref_player_gestures_horizontal_swipe_sensitivity_summary">Régler la distance parcourue par chaque glissement</string>
+  <string name="pref_player_gestures_horizontal_swipe_seek_sensitivity">Sensibilité du glissement horizontal</string>
+  <string name="pref_player_gestures_horizontal_swipe_seek_sensitivity_summary">Régler la distance parcourue par chaque glissement</string>
+  <string name="pref_player_gestures_horizontal_swipe_seek_sensitivity_summary_format">Régler la distance parcourue par chaque glissement (%1$d)</string>
   <string name="pref_player_gestures_hold_for_multiple_speed">Maintenir pour une vitesse multiple x</string>
   <string name="pref_player_controls">Commandes</string>
   <string name="pref_player_controls_allow_gestures_in_panels">Autoriser les gestes dans les panneaux</string>
@@ -311,7 +316,7 @@ Suivant : NEXT</string>
   <string name="pref_app_language_title">Langue</string>
   <string name="pref_app_language_system_default">Langue du système</string>
   <string name="pref_app_language_restart_title">Redémarrage requis</string>
-  <string name="pref_app_language_restart_message">Redémarrez mpvRx pour appliquer la nouvelle langue.</string>
+  <string name="pref_app_language_restart_message">Redémarrez MpvRax pour appliquer la nouvelle langue.</string>
   <string name="pref_app_language_restart_now">Redémarrer maintenant</string>
   <string name="pref_advanced_mpv_conf_storage_location">Choisir l’emplacement de stockage de la configuration</string>
   <string name="pref_advanced_mpv_conf">Modifier mpv.conf</string>
@@ -518,7 +523,7 @@ Suivant : NEXT</string>
   <string name="notification_playing">Lecture en cours</string>
   <string name="notification_chapter_counter">Chapitre %1$d sur %2$d</string>
   <string name="notification_permission_denied">L’autorisation des notifications est requise pour les commandes de lecture en arrière-plan.</string>
-  <string name="notification_permission_disabled">Les notifications sont désactivées pour mpvRx. Activez-les pour afficher les commandes de lecture.</string>
+  <string name="notification_permission_disabled">Les notifications sont désactivées pour MpvRax. Activez-les pour afficher les commandes de lecture.</string>
   <string name="notification_disabled_in_advanced_settings">Activez les notifications dans les paramètres avancés pour utiliser la lecture en arrière-plan.</string>
   <string name="pref_advanced_notification_style">Style de notification</string>
   <!-- Media Info Activity -->
@@ -1221,15 +1226,15 @@ Veuillez redémarrer l’application pour appliquer toutes les modifications.</s
   <string name="ui_allow_access">AUTORISER L’ACCÈS</string>
   <string name="ui_why_do_i_see_this">Pourquoi est-ce affiché ?</string>
   <string name="ui_why_this_permission_is_needed">Pourquoi cette autorisation est nécessaire</string>
-  <string name="ui_mpvrx_needs_access_to_your_video_files_to_provide_its_core_funct">mpvRx doit accéder à vos fichiers vidéo pour assurer ses fonctions essentielles de lecteur multimédia.</string>
+  <string name="ui_mpvrx_needs_access_to_your_video_files_to_provide_its_core_funct">MpvRax doit accéder à vos fichiers vidéo pour assurer ses fonctions essentielles de lecteur multimédia.</string>
   <string name="ui_the_permission_is_used_exclusively_for">Cette autorisation est utilisée exclusivement pour :</string>
   <string name="ui_discovering_and_displaying_your_video_files_n_playing_media_cont">• Détecter et afficher vos fichiers vidéo
 • Lire du contenu multimédia
 • Charger des fichiers de sous-titres</string>
-  <string name="ui_mpvrx_has_always_required_storage_access_permission_as_it_s_esse">mpvRx a toujours nécessité l’accès au stockage, indispensable pour trouver tous les fichiers multimédias et de sous-titres de votre appareil, y compris ceux que le système ne prend pas en charge.</string>
+  <string name="ui_mpvrx_has_always_required_storage_access_permission_as_it_s_esse">MpvRax a toujours nécessité l’accès au stockage, indispensable pour trouver tous les fichiers multimédias et de sous-titres de votre appareil, y compris ceux que le système ne prend pas en charge.</string>
   <string name="ui_however_due_to_a_change_in_security_policy_apps_built_for_androi">Cependant, en raison d’un changement de politique de sécurité, les applications conçues pour Android 11 et versions ultérieures nécessitent désormais une autorisation supplémentaire pour conserver le même accès.</string>
   <string name="ui_please_know_that_this_permission_is_only_used_for_the_auto_disco">Cette autorisation sert uniquement à détecter automatiquement les fichiers multimédias et de sous-titres sur votre appareil et ne nous permet en aucun cas d’accéder aux données privées stockées par d’autres applications.</string>
-  <string name="ui_mpvrx_is_an_open_source_project_you_can_review_the_source_code_a">mpvRx est un projet open source. Vous pouvez consulter le code source et vérifier l’utilisation des autorisations dans notre dépôt GitHub :</string>
+  <string name="ui_mpvrx_is_an_open_source_project_you_can_review_the_source_code_a">MpvRax est un projet open source. Vous pouvez consulter le code source et vérifier l’utilisation des autorisations dans notre dépôt GitHub :</string>
   <string name="ui_be_rest_assured_your_privacy_is_our_utmost_priority_and_we_neith">Soyez rassuré : votre confidentialité est notre priorité absolue. Nous n’accédons pas à vos fichiers à d’autres fins, ne les transférons pas et ne les stockons pas sur nos serveurs. Ils restent sur votre appareil.</string>
   <string name="ui_app_permissions">Autorisations de l’application</string>
   <string name="ui_permissions_setup_subtitle">Configurez les autorisations pour activer les fonctionnalités principales et la lecture média.</string>
@@ -1314,13 +1319,13 @@ Veuillez redémarrer l’application pour appliquer toutes les modifications.</s
   <string name="ui_github">GitHub</string>
   <string name="ui_device_info">Informations sur l’appareil</string>
   <string name="ui_buy_me_a_coffee">Offrez-moi un café</string>
-  <string name="ui_if_you_enjoy_mpvrx_consider_supporting_its_development_every_bit">Si vous appréciez mpvRAX, pensez à soutenir son développement. Chaque contribution compte !</string>
+  <string name="ui_if_you_enjoy_mpvrx_consider_supporting_its_development_every_bit">Si vous appréciez MpvRax, pensez à soutenir son développement. Chaque contribution compte !</string>
   <string name="ui_upi_id">Identifiant UPI</string>
   <string name="ui_send_love">Envoyer votre soutien</string>
   <string name="ui_auto_check_for_updates">Rechercher automatiquement les mises à jour</string>
   <string name="ui_check_on_startup">Vérifier au démarrage</string>
   <string name="ui_check_for_updates_now">Rechercher des mises à jour maintenant</string>
-  <string name="ui_core_open_source_dependencies_used_by_mpvrx">Principales dépendances open source utilisées par mpvRx.</string>
+  <string name="ui_core_open_source_dependencies_used_by_mpvrx">Principales dépendances open source utilisées par MpvRax.</string>
   <string name="ui_copy_upi_id">Copier l’identifiant UPI</string>
   <string name="ui_already_using_latest_version">Vous utilisez déjà la dernière version</string>
   <string name="ui_upi_id_copied">Identifiant UPI copié !</string>
@@ -1517,7 +1522,7 @@ Veuillez redémarrer l’application pour appliquer toutes les modifications.</s
   <string name="syncplay_connecting">Connexion…</string>
   <string name="syncplay_player_status">Syncplay : %1$s (%2$d utilisateurs)</string>
   <!-- Additional synchronized strings -->
-  <string name="app_name">mpvRAX</string>
+  <string name="app_name">MpvRax</string>
   <string name="github_repo_url">https://github.com/RaxDev6/mpvRax</string>
   <string name="hdr_mode_bt2020">BT.2020</string>
   <string name="hdr_mode_bt2100_hlg">BT.2100 HLG</string>

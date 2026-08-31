@@ -37,6 +37,5 @@ fun String.fileExtension(): String =
  */
 fun resolveSeekMode(playerPreferences: PlayerPreferences): String {
   val duration = PlaybackSession.getPropertyInt("duration") ?: 0
-  val usePrecise = playerPreferences.usePreciseSeeking.get() || duration < 120
-  return if (usePrecise) "relative+exact" else "relative"
+  return if (duration < 120) "relative+exact" else "relative"
 }

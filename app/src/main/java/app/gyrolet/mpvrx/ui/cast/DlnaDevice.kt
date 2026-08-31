@@ -14,9 +14,21 @@ data class DlnaDevice(
   val friendlyName: String,
   val manufacturer: String? = null,
   val modelName: String? = null,
+  val deviceType: String? = null,
   val locationUrl: String,
+  val hostIp: String = extractHost(locationUrl),
   val avTransportControlUrl: String,
   val renderingControlUrl: String? = null,
   val connectionManagerUrl: String? = null,
+  val avTransportEventSubUrl: String? = null,
+  val renderingControlEventSubUrl: String? = null,
   val lastSeen: Long = System.currentTimeMillis(),
-)
+) {
+  companion object {
+    fun extractHost(url: String): String {
+      return runCatching {
+        java.net.URI(url).host ?: ""
+      }.getOrDefault("")
+    }
+  }
+}

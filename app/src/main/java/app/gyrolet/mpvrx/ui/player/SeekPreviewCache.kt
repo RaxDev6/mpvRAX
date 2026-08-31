@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentSkipListMap
 
 /**
  * Thread-safe, bounded memory cache for seekbar preview frames.
- * Uses per-source ConcurrentSkipListMap indices to query the nearest available cached frame
+ * Uses generation and per-source ConcurrentSkipListMap indices to query the nearest available cached frame
  * in O(log N) time without cross-media key collisions.
  */
 class SeekPreviewCache(maxSizeKb: Int) {
@@ -38,25 +38,42 @@ class SeekPreviewCache(maxSizeKb: Int) {
       ) {
         if (evicted || newValue == null) {
           val parsed = parseKey(key) ?: return
-          val (source, timeMs) = parsed
-          sourceIndices[source]?.remove(timeMs)
+          val (genSource, timeMs) = parsed
+          sourceIndices[genSource]?.remove(timeMs)
         }
       }
     }
 
   private val sourceIndices = ConcurrentHashMap<String, ConcurrentSkipListMap<Long, String>>()
 
+  private fun makeGenSourceKey(generation: Long, source: String): String = "$generation|$source"
+
   private fun makeKey(
+    generation: Long,
     source: String,
     timeMs: Long,
-  ): String = "$source|$timeMs"
+  ): String = "$generation|$source|$timeMs"
 
   private fun parseKey(key: String): Pair<String, Long>? {
     val idx = key.lastIndexOf('|')
     if (idx == -1) return null
-    val source = key.substring(0, idx)
+    val genSource = key.substring(0, idx)
     val timeMs = key.substring(idx + 1).toLongOrNull() ?: return null
-    return Pair(source, timeMs)
+    return Pair(genSource, timeMs)
+  }
+
+  fun put(
+    generation: Long,
+    source: String,
+    timeMs: Long,
+    bitmap: Bitmap,
+  ) {
+    if (bitmap.isRecycled) return
+    val key = makeKey(generation, source, timeMs)
+    val genSource = makeGenSourceKey(generation, source)
+    val index = sourceIndices.computeIfAbsent(genSource) { ConcurrentSkipListMap() }
+    index[timeMs] = key
+    lruCache.put(key, bitmap)
   }
 
   fun put(
@@ -64,28 +81,32 @@ class SeekPreviewCache(maxSizeKb: Int) {
     timeMs: Long,
     bitmap: Bitmap,
   ) {
-    if (bitmap.isRecycled) return
-    val key = makeKey(source, timeMs)
-    val index = sourceIndices.computeIfAbsent(source) { ConcurrentSkipListMap() }
-    index[timeMs] = key
-    lruCache.put(key, bitmap)
+    put(0L, source, timeMs, bitmap)
+  }
+
+  fun getExact(
+    generation: Long,
+    source: String,
+    timeMs: Long,
+  ): Bitmap? {
+    val key = makeKey(generation, source, timeMs)
+    val bitmap = lruCache.get(key)
+    return if (bitmap != null && !bitmap.isRecycled) bitmap else null
   }
 
   fun getExact(
     source: String,
     timeMs: Long,
-  ): Bitmap? {
-    val key = makeKey(source, timeMs)
-    val bitmap = lruCache.get(key)
-    return if (bitmap != null && !bitmap.isRecycled) bitmap else null
-  }
+  ): Bitmap? = getExact(0L, source, timeMs)
 
   fun getNearest(
+    generation: Long,
     source: String,
     timeMs: Long,
-    maxDistanceMs: Long = 10000L,
+    maxDistanceMs: Long = 500L,
   ): Bitmap? {
-    val index = sourceIndices[source] ?: return null
+    val genSource = makeGenSourceKey(generation, source)
+    val index = sourceIndices[genSource] ?: return null
     val floor = index.floorEntry(timeMs)
     val ceiling = index.ceilingEntry(timeMs)
 
@@ -111,21 +132,35 @@ class SeekPreviewCache(maxSizeKb: Int) {
     return if (candidate != null && !candidate.isRecycled) candidate else null
   }
 
-  fun getAnyForSource(source: String): Bitmap? {
-    val index = sourceIndices[source] ?: return null
-    for ((_, key) in index) {
-      val bitmap = lruCache.get(key)
-      if (bitmap != null && !bitmap.isRecycled) {
-        return bitmap
-      }
-    }
-    return null
-  }
+  fun getNearest(
+    source: String,
+    timeMs: Long,
+    maxDistanceMs: Long = 500L,
+  ): Bitmap? = getNearest(0L, source, timeMs, maxDistanceMs)
 
   fun evictSource(source: String) {
-    val index = sourceIndices.remove(source) ?: return
-    for ((_, key) in index) {
-      lruCache.remove(key)
+    val keysToRemove = mutableListOf<String>()
+    sourceIndices.keys.forEach { genSource ->
+      if (genSource.endsWith("|$source") || genSource == source) {
+        keysToRemove.add(genSource)
+      }
+    }
+    keysToRemove.forEach { genSource ->
+      val index = sourceIndices.remove(genSource) ?: return@forEach
+      for ((_, key) in index) {
+        lruCache.remove(key)
+      }
+    }
+  }
+
+  fun evictGeneration(generation: Long) {
+    val prefix = "$generation|"
+    val keysToRemove = sourceIndices.keys.filter { it.startsWith(prefix) }
+    keysToRemove.forEach { genSource ->
+      val index = sourceIndices.remove(genSource) ?: return@forEach
+      for ((_, key) in index) {
+        lruCache.remove(key)
+      }
     }
   }
 

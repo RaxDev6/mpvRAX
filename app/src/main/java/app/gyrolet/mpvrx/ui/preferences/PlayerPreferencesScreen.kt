@@ -64,8 +64,8 @@ import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.NotificationStyle
+import app.gyrolet.mpvrx.ui.player.PlaybackSession
 import app.gyrolet.mpvrx.ui.player.PlayerOrientation
-import app.gyrolet.mpvrx.ui.player.SeekSensitivity
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.formatSpeed
 import app.gyrolet.mpvrx.ui.player.controls.components.sheets.toFixed
 import app.gyrolet.mpvrx.ui.player.screenshot.ScreenshotFormat
@@ -233,6 +233,25 @@ object PlayerPreferencesScreen : Screen {
                 summary = {
                   Text(
                     stringResource(R.string.pref_video_background_playback_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+
+              PreferenceDivider()
+
+              val audioPitchCorrection by audioPreferences.audioPitchCorrection.collectAsState()
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_audio_pitch_correction_title),
+                value = audioPitchCorrection,
+                onValueChange = { newValue ->
+                  audioPreferences.audioPitchCorrection.set(newValue)
+                  PlaybackSession.setPropertyBoolean("audio-pitch-correction", newValue)
+                },
+                title = { Text(stringResource(R.string.pref_audio_pitch_correction_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_audio_pitch_correction_summary),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
@@ -507,16 +526,6 @@ object PlayerPreferencesScreen : Screen {
 
               PreferenceDivider()
 
-              val usePreciseSeeking by preferences.usePreciseSeeking.collectAsState()
-              SwitchPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_player_use_precise_seeking),
-                value = usePreciseSeeking,
-                onValueChange = preferences.usePreciseSeeking::set,
-                title = { Text(stringResource(R.string.pref_player_use_precise_seeking)) },
-              )
-
-              PreferenceDivider()
-
               val seekingStyle by preferences.seekingStyle.collectAsState()
               ListPreference(
                 modifier = Modifier.settingsSearchTarget(R.string.pref_player_seeking_style_title),
@@ -526,19 +535,6 @@ object PlayerPreferencesScreen : Screen {
                 valueToText = { AnnotatedString(resources.getString(it.titleRes)) },
                 title = { Text(stringResource(R.string.pref_player_seeking_style_title)) },
                 summary = { Text(stringResource(seekingStyle.summaryRes), color = MaterialTheme.colorScheme.outline) },
-              )
-
-              PreferenceDivider()
-
-              val seekSensitivity by preferences.seekSensitivity.collectAsState()
-              ListPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_player_seeking_sensitivity_title),
-                value = seekSensitivity,
-                onValueChange = preferences.seekSensitivity::set,
-                values = SeekSensitivity.entries,
-                valueToText = { AnnotatedString(resources.getString(it.titleRes)) },
-                title = { Text(stringResource(R.string.pref_player_seeking_sensitivity_title)) },
-                summary = { Text(stringResource(seekSensitivity.titleRes), color = MaterialTheme.colorScheme.outline) },
               )
 
               PreferenceDivider()

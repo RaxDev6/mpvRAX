@@ -20,4 +20,5 @@ enum class AppFont(
   Roboto("Roboto"),
   NunitoSans("Nunito Sans"),
   PlusJakartaSans("Plus Jakarta Sans"),
+  Custom("Custom Font"),
 }

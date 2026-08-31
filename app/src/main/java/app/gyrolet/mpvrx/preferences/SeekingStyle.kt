@@ -16,21 +16,26 @@ enum class SeekingStyle(
   @StringRes val titleRes: Int,
   @StringRes val summaryRes: Int,
 ) {
-  PreviewScrubbing(
-    R.string.pref_player_seeking_style_preview_scrubbing_title,
-    R.string.pref_player_seeking_style_preview_scrubbing_summary,
+  PopupStyle(
+    R.string.pref_player_seeking_style_popup_title,
+    R.string.pref_player_seeking_style_popup_summary,
   ),
-  DirectSeeking(
-    R.string.pref_player_seeking_style_direct_seeking_title,
-    R.string.pref_player_seeking_style_direct_seeking_summary,
+  NormalStyle(
+    R.string.pref_player_seeking_style_normal_title,
+    R.string.pref_player_seeking_style_normal_summary,
   );
 
   companion object {
+    @JvmField
+    val PreviewScrubbing = PopupStyle
+    @JvmField
+    val DirectSeeking = NormalStyle
+
     fun fromString(value: String): SeekingStyle =
       when (value) {
-        "Popup", "PreviewScrubbing" -> PreviewScrubbing
-        "MainScreen", "DirectSeeking" -> DirectSeeking
-        else -> PreviewScrubbing
+        "PopupStyle", "Popup", "PreviewScrubbing" -> PopupStyle
+        "NormalStyle", "Normal", "MainScreen", "DirectSeeking" -> NormalStyle
+        else -> PopupStyle
       }
   }
 }

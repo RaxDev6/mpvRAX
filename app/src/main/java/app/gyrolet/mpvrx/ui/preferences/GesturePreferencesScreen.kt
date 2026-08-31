@@ -60,6 +60,7 @@ import me.zhanghai.compose.preference.ListPreference
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.SliderPreference
 import org.koin.compose.koinInject
+import kotlin.math.roundToInt
 
 @Serializable
 object GesturePreferencesScreen : Screen {
@@ -202,28 +203,22 @@ object GesturePreferencesScreen : Screen {
 
               PreferenceDivider()
 
-              val horizontalSwipeSensitivity by playerPreferences.horizontalSwipeSensitivity.collectAsState()
+              val horizontalSwipeSeekSensitivity by playerPreferences.horizontalSwipeSeekSensitivity.collectAsState()
+              val horizontalSwipeSeekSensitivityFloat = horizontalSwipeSeekSensitivity.toFloat()
               SliderPreference(
-                modifier = Modifier.settingsSearchTarget(R.string.pref_player_gestures_horizontal_swipe_sensitivity),
-                value = horizontalSwipeSensitivity,
-                onValueChange = { playerPreferences.horizontalSwipeSensitivity.set(it.toFixed(3)) },
-                title = { Text(stringResource(R.string.pref_player_gestures_horizontal_swipe_sensitivity)) },
-                valueRange = 0.020f..0.1f,
+                modifier = Modifier.settingsSearchTarget(R.string.pref_player_gestures_horizontal_swipe_seek_sensitivity),
+                value = horizontalSwipeSeekSensitivityFloat,
+                onValueChange = { playerPreferences.horizontalSwipeSeekSensitivity.set(it.roundToInt().coerceIn(1, 100)) },
+                title = { Text(stringResource(R.string.pref_player_gestures_horizontal_swipe_seek_sensitivity)) },
+                valueRange = 1f..100f,
                 summary = {
-                  val pct = (horizontalSwipeSensitivity * 1000).toInt()
-                  val level =
-                    when {
-                      pct < 30 -> stringResource(R.string.pref_sensitivity_low)
-                      pct < 55 -> stringResource(R.string.pref_sensitivity_medium)
-                      else -> stringResource(R.string.pref_sensitivity_high)
-                    }
                   Text(
-                    stringResource(R.string.pref_swipe_sensitivity_summary, pct, level),
+                    stringResource(R.string.pref_player_gestures_horizontal_swipe_seek_sensitivity_summary_format, horizontalSwipeSeekSensitivity),
                     color = MaterialTheme.colorScheme.outline,
                   )
                 },
-                onSliderValueChange = { playerPreferences.horizontalSwipeSensitivity.set(it.toFixed(3)) },
-                sliderValue = horizontalSwipeSensitivity,
+                onSliderValueChange = { playerPreferences.horizontalSwipeSeekSensitivity.set(it.roundToInt().coerceIn(1, 100)) },
+                sliderValue = horizontalSwipeSeekSensitivityFloat,
               )
 
               PreferenceDivider()

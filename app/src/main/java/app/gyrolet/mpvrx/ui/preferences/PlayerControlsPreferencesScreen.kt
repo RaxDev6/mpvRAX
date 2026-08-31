@@ -15,6 +15,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.draw.clip
+import app.gyrolet.mpvrx.preferences.SeekbarColorType
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -52,13 +54,16 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.PlayerButton
 import app.gyrolet.mpvrx.preferences.PlayerClockFormat
 import app.gyrolet.mpvrx.preferences.PlayerPreferences
 import app.gyrolet.mpvrx.preferences.PortraitPlaybackControlsPosition
+import app.gyrolet.mpvrx.preferences.SeekbarColorConfig
 import app.gyrolet.mpvrx.preferences.SeekbarStyle
+import app.gyrolet.mpvrx.preferences.SeekingStyle
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.ui.icons.Icon
@@ -223,15 +228,47 @@ object PlayerControlsPreferencesScreen : Screen {
           item {
             val seekbarStyle by appearancePrefs.seekbarStyle.collectAsState()
             val useWavySeekbar by playerPrefs.useWavySeekbar.collectAsState()
+            val useSeekbarEmoji by appearancePrefs.useSeekbarEmoji.collectAsState()
+            val seekbarEmoji by appearancePrefs.seekbarEmoji.collectAsState()
+            val seekbarColorInt by playerPrefs.seekbarProgressColor.collectAsState()
+            val seekbarColorType by playerPrefs.seekbarColorType.collectAsState()
+            val seekbarGradientStartColor by playerPrefs.seekbarGradientStartColor.collectAsState()
+            val seekbarGradientEndColor by playerPrefs.seekbarGradientEndColor.collectAsState()
+            val seekbarGradientDirection by playerPrefs.seekbarGradientDirection.collectAsState()
+            val seekbarGradientApplyToActive by playerPrefs.seekbarGradientApplyToActive.collectAsState()
+            val seekbarGradientApplyToThumb by playerPrefs.seekbarGradientApplyToThumb.collectAsState()
+            val seekbarGradientApplyToBuffered by playerPrefs.seekbarGradientApplyToBuffered.collectAsState()
+
+            val videoColorConfig =
+              remember(
+                seekbarColorType,
+                seekbarColorInt,
+                seekbarGradientStartColor,
+                seekbarGradientEndColor,
+                seekbarGradientDirection,
+                seekbarGradientApplyToActive,
+                seekbarGradientApplyToThumb,
+                seekbarGradientApplyToBuffered,
+              ) {
+                SeekbarColorConfig(
+                  colorType = seekbarColorType,
+                  solidColor = if (seekbarColorInt != 0) Color(seekbarColorInt) else null,
+                  gradientStartColor = Color(seekbarGradientStartColor),
+                  gradientEndColor = Color(seekbarGradientEndColor),
+                  gradientDirection = seekbarGradientDirection,
+                  applyToActive = seekbarGradientApplyToActive,
+                  applyToThumb = seekbarGradientApplyToThumb,
+                  applyToBuffered = seekbarGradientApplyToBuffered,
+                )
+              }
 
             val displayedStyles = remember {
               listOf(
-                SeekbarStyle.Timeline,
                 SeekbarStyle.Normal,
                 SeekbarStyle.Standard,
-                SeekbarStyle.Wavy,
                 SeekbarStyle.Thick,
-                SeekbarStyle.Slim,
+                SeekbarStyle.WaveDot,
+                SeekbarStyle.Glassmorphism,
               )
             }
             PreferenceCard {
@@ -244,6 +281,9 @@ object PlayerControlsPreferencesScreen : Screen {
                     SeekbarStyleLivePreview(
                       style = style,
                       useWavySeekbar = true,
+                      useSeekbarEmoji = if (style.supportsDotEmoji) useSeekbarEmoji else false,
+                      seekbarEmoji = seekbarEmoji,
+                      colorConfig = videoColorConfig,
                       modifier =
                         Modifier
                           .fillMaxWidth()
@@ -271,11 +311,77 @@ object PlayerControlsPreferencesScreen : Screen {
 
               PreferenceDivider()
 
+              val isEmojiSupported = seekbarStyle.supportsDotEmoji
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_seekbar_dot_emoji_title),
+                value = useSeekbarEmoji && isEmojiSupported,
+                enabled = isEmojiSupported,
+                onValueChange = { appearancePrefs.useSeekbarEmoji.set(it) },
+                title = { Text(stringResource(R.string.pref_seekbar_dot_emoji_title)) },
+                summary = {
+                  Text(
+                    if (!isEmojiSupported) {
+                      stringResource(R.string.pref_seekbar_dot_emoji_unsupported_summary)
+                    } else if (useSeekbarEmoji) {
+                      stringResource(R.string.pref_seekbar_dot_emoji_enabled_summary, seekbarEmoji)
+                    } else {
+                      stringResource(R.string.pref_seekbar_dot_emoji_disabled_summary)
+                    },
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+
+              if (useSeekbarEmoji && isEmojiSupported) {
+                PreferenceDivider()
+
+                var showEmojiPickerDialog by remember { mutableStateOf(false) }
+
+                me.zhanghai.compose.preference.Preference(
+                  modifier = Modifier.settingsSearchTarget(R.string.pref_seekbar_choose_emoji_title),
+                  title = { Text(stringResource(R.string.pref_seekbar_choose_emoji_title)) },
+                  summary = {
+                    Text(
+                      stringResource(R.string.pref_seekbar_selected_emoji_summary, seekbarEmoji),
+                      color = MaterialTheme.colorScheme.outline,
+                    )
+                  },
+                  icon = {
+                    Box(
+                      modifier =
+                        Modifier
+                          .size(32.dp)
+                          .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      Text(
+                        text = seekbarEmoji,
+                        fontSize = 18.sp,
+                      )
+                    }
+                  },
+                  onClick = { showEmojiPickerDialog = true },
+                )
+
+                if (showEmojiPickerDialog) {
+                  app.gyrolet.mpvrx.ui.preferences.components.SeekbarEmojiPickerDialog(
+                    currentEmoji = seekbarEmoji,
+                    onEmojiSelected = { selected ->
+                      appearancePrefs.seekbarEmoji.set(selected)
+                      showEmojiPickerDialog = false
+                    },
+                    onDismiss = { showEmojiPickerDialog = false },
+                  )
+                }
+              }
+
+              PreferenceDivider()
+
               var showTimelineColorDialog by remember { mutableStateOf(false) }
               val startTimeColor by playerPrefs.timelineStartTimeColor.collectAsState()
               val endTimeColor by playerPrefs.timelineEndTimeColor.collectAsState()
-              val seekbarColor by playerPrefs.seekbarProgressColor.collectAsState()
-              val resolvedSeekbarColor = if (seekbarColor != 0) Color(seekbarColor) else MaterialTheme.colorScheme.primary
+              val resolvedSeekbarColor = if (seekbarColorInt != 0) Color(seekbarColorInt) else MaterialTheme.colorScheme.primary
 
               me.zhanghai.compose.preference.Preference(
                 modifier = Modifier.settingsSearchTarget(R.string.pref_timeline_time_text_color_title),
@@ -298,13 +404,27 @@ object PlayerControlsPreferencesScreen : Screen {
                           .background(Color(startTimeColor), CircleShape)
                           .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                     )
-                    Box(
-                      modifier =
-                        Modifier
-                          .size(16.dp)
-                          .background(resolvedSeekbarColor, CircleShape)
-                          .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                    )
+                    if (seekbarColorType == SeekbarColorType.Gradient) {
+                      Box(
+                        modifier =
+                          Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(
+                              androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                listOf(Color(seekbarGradientStartColor), Color(seekbarGradientEndColor)),
+                              ),
+                            ).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                      )
+                    } else {
+                      Box(
+                        modifier =
+                          Modifier
+                            .size(16.dp)
+                            .background(resolvedSeekbarColor, CircleShape)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                      )
+                    }
                     Box(
                       modifier =
                         Modifier
@@ -323,6 +443,19 @@ object PlayerControlsPreferencesScreen : Screen {
                   onDismiss = { showTimelineColorDialog = false },
                 )
               }
+
+              PreferenceDivider()
+
+              val seekingStyle by playerPrefs.seekingStyle.collectAsState()
+              ListPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_player_seeking_style_title),
+                value = seekingStyle,
+                onValueChange = playerPrefs.seekingStyle::set,
+                values = SeekingStyle.entries,
+                valueToText = { AnnotatedString(stringResource(it.titleRes)) },
+                title = { Text(stringResource(R.string.pref_player_seeking_style_title)) },
+                summary = { Text(stringResource(seekingStyle.summaryRes), color = MaterialTheme.colorScheme.outline) },
+              )
             }
           }
 

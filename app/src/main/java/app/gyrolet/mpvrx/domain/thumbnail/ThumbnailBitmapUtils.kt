@@ -89,3 +89,43 @@ internal fun isMostlySolidThumbnail(
 
   return similarCount.toFloat() / sampledColors.size >= threshold
 }
+
+internal class BitmapPool {
+  private val pool = java.util.Collections.synchronizedList(mutableListOf<java.lang.ref.SoftReference<Bitmap>>())
+
+  fun get(width: Int, height: Int, config: Bitmap.Config): Bitmap? {
+    if (width <= 0 || height <= 0) return null
+    val minBytes = width * height * (if (config == Bitmap.Config.RGB_565) 2 else 4)
+    synchronized(pool) {
+      val iterator = pool.iterator()
+      while (iterator.hasNext()) {
+        val bitmap = iterator.next().get()
+        if (bitmap == null || bitmap.isRecycled) {
+          iterator.remove()
+          continue
+        }
+        if (bitmap.isMutable && bitmap.allocationByteCount >= minBytes) {
+          iterator.remove()
+          return bitmap
+        }
+      }
+    }
+    return null
+  }
+
+  fun put(bitmap: Bitmap) {
+    if (!bitmap.isMutable || bitmap.isRecycled) return
+    synchronized(pool) {
+      if (pool.size < 32) {
+        pool.add(java.lang.ref.SoftReference(bitmap))
+      }
+    }
+  }
+
+  fun clear() {
+    synchronized(pool) {
+      pool.clear()
+    }
+  }
+}
+

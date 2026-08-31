@@ -151,7 +151,7 @@ android {
     }
 
     named("debug") {
-      resValue("string", "app_name", "mpvRAX")
+      resValue("string", "app_name", "MpvRax")
     }
   }
 
@@ -225,7 +225,7 @@ androidComponents {
       output.versionCode.set(
         (output.versionCode.orNull ?: 0) * 10 + (abiCodes[abi] ?: 0),
       )
-      val name = if (abi != null) "mpvRax-$abi.apk" else "mpvRax-universal.apk"
+      val name = if (abi != null) "MpvRax-$abi.apk" else "MpvRax-universal.apk"
       output.outputFileName.set(name)
     }
   }
@@ -331,6 +331,9 @@ dependencies {
     implementation(libs.libtorrent4j.android.x86)
     implementation(libs.libtorrent4j.android.x8664)
   }
+
+  testImplementation(kotlin("test"))
+  testImplementation(kotlin("test-junit"))
 }
 
 // ---------------- Git helpers ----------------

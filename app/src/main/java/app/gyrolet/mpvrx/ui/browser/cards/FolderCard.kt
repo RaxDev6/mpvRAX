@@ -99,7 +99,9 @@ fun FolderCard(
   val context = androidx.compose.ui.platform.LocalContext.current
   val density = LocalDensity.current
   val thumbnailRepository = koinInject<ThumbnailRepository>()
-  var folderThumbnail by remember(folder.bucketId) { mutableStateOf<android.graphics.Bitmap?>(null) }
+  var folderThumbnail by remember(folder.bucketId) {
+    mutableStateOf(thumbnailRepository.getFolderThumbnailFromMemory(folder.bucketId, 160, 90))
+  }
 
   LaunchedEffect(
     folder.bucketId,
@@ -111,46 +113,51 @@ fun FolderCard(
     folderGridColumnsLandscape,
     isDualPane,
   ) {
-    if (isGridMode && showFolderThumbnails) {
+    if (isGridMode && showFolderThumbnails && folderThumbnail == null) {
       withContext(Dispatchers.IO) {
-        val videos =
-          app.gyrolet.mpvrx.repository.MediaFileRepository
-            .getVideosInFolder(context, folder.bucketId)
-        if (videos.isNotEmpty()) {
-          val configuration = context.resources.configuration
-          val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-          val screenWidthDp = if (isDualPane) configuration.screenWidthDp.dp * 0.4f else configuration.screenWidthDp.dp
-          val contentHorizontalPadding = 8.dp
-          val itemSpacing = 2.dp
-          val usableWidth = screenWidthDp - (contentHorizontalPadding * 2) - itemSpacing
-          val folderMinWidth = 100.dp
-          val folderGridColumnsPref = if (isLandscape) folderGridColumnsLandscape else folderGridColumnsPortrait
-          val folderGridColumns =
-            if (manualGridColumnsEnabled) {
-              folderGridColumnsPref.coerceAtLeast(1)
-            } else {
-              (usableWidth / folderMinWidth).toInt().coerceAtLeast(1)
-            }
-          val horizontalPadding = 32.dp
-          val spacing = 8.dp
-          val thumbWidthDp =
-            if (folderGridColumns > 1) {
-              val totalSpacing = spacing * (folderGridColumns - 1)
-              ((screenWidthDp - horizontalPadding - totalSpacing) / folderGridColumns).coerceAtLeast(120.dp)
-            } else {
-              (screenWidthDp - horizontalPadding).coerceAtLeast(160.dp)
-            }
-          val aspect = 16f / 9f
-          val thumbWidthPx = with(density) { thumbWidthDp.roundToPx() }
-          val thumbHeightPx = (thumbWidthPx / aspect).toInt()
+        val configuration = context.resources.configuration
+        val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val screenWidthDp = if (isDualPane) configuration.screenWidthDp.dp * 0.4f else configuration.screenWidthDp.dp
+        val contentHorizontalPadding = 8.dp
+        val itemSpacing = 2.dp
+        val usableWidth = screenWidthDp - (contentHorizontalPadding * 2) - itemSpacing
+        val folderMinWidth = 100.dp
+        val folderGridColumnsPref = if (isLandscape) folderGridColumnsLandscape else folderGridColumnsPortrait
+        val folderGridColumns =
+          if (manualGridColumnsEnabled) {
+            folderGridColumnsPref.coerceAtLeast(1)
+          } else {
+            (usableWidth / folderMinWidth).toInt().coerceAtLeast(1)
+          }
+        val horizontalPadding = 32.dp
+        val spacing = 8.dp
+        val thumbWidthDp =
+          if (folderGridColumns > 1) {
+            val totalSpacing = spacing * (folderGridColumns - 1)
+            ((screenWidthDp - horizontalPadding - totalSpacing) / folderGridColumns).coerceAtLeast(120.dp)
+          } else {
+            (screenWidthDp - horizontalPadding).coerceAtLeast(160.dp)
+          }
+        val aspect = 16f / 9f
+        val thumbWidthPx = with(density) { thumbWidthDp.roundToPx() }
+        val thumbHeightPx = (thumbWidthPx / aspect).toInt()
 
-          val bmp = thumbnailRepository.getFolderThumbnail(folder.bucketId, videos, thumbWidthPx, thumbHeightPx)
-          withContext(Dispatchers.Main) {
-            folderThumbnail = bmp
+        val cachedBmp = thumbnailRepository.getFolderThumbnailFromMemory(folder.bucketId, thumbWidthPx, thumbHeightPx)
+        if (cachedBmp != null) {
+          withContext(Dispatchers.Main) { folderThumbnail = cachedBmp }
+        } else {
+          val videos =
+            app.gyrolet.mpvrx.repository.MediaFileRepository
+              .getVideosInFolder(context, folder.bucketId)
+          if (videos.isNotEmpty()) {
+            val bmp = thumbnailRepository.getFolderThumbnail(folder.bucketId, videos, thumbWidthPx, thumbHeightPx)
+            withContext(Dispatchers.Main) {
+              folderThumbnail = bmp
+            }
           }
         }
       }
-    } else {
+    } else if (!showFolderThumbnails) {
       folderThumbnail = null
     }
   }

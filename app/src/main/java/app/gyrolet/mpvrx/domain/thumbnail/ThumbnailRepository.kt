@@ -70,6 +70,9 @@ class ThumbnailRepository(
   }
 
   private val memoryCache: LruCache<String, Bitmap>
+  private val bitmapPool = BitmapPool()
+  private val folderThumbnailCache = ConcurrentHashMap<String, Bitmap>()
+  private val keyListeners = ConcurrentHashMap<String, MutableSet<(Bitmap) -> Unit>>()
   private val localDiskDir = File(context.filesDir, "thumbnails/local").apply { mkdirs() }
   private val networkDiskDir = File(context.filesDir, "thumbnails/network").apply { mkdirs() }
   private val diskCacheLock = ReentrantReadWriteLock()
@@ -108,7 +111,63 @@ class ThumbnailRepository(
           key: String,
           value: Bitmap,
         ): Int = value.byteCount / 1024
+
+        override fun entryRemoved(
+          evicted: Boolean,
+          key: String,
+          oldValue: Bitmap,
+          newValue: Bitmap?,
+        ) {
+          if (evicted && oldValue.isMutable && !oldValue.isRecycled) {
+            bitmapPool.put(oldValue)
+          }
+        }
       }
+  }
+
+  fun subscribeKey(key: String, listener: (Bitmap) -> Unit) {
+    keyListeners.compute(key) { _, set ->
+      val activeSet = set ?: java.util.Collections.newSetFromMap(ConcurrentHashMap())
+      activeSet.add(listener)
+      activeSet
+    }
+  }
+
+  fun unsubscribeKey(key: String, listener: (Bitmap) -> Unit) {
+    keyListeners.compute(key) { _, set ->
+      set?.apply { remove(listener) }?.takeIf { it.isNotEmpty() }
+    }
+  }
+
+  private fun notifyKeyReady(key: String, bitmap: Bitmap) {
+    keyListeners[key]?.forEach { listener ->
+      runCatching { listener.invoke(bitmap) }
+    }
+    _thumbnailReadyKeys.tryEmit(key)
+  }
+
+  fun updateActiveWindow(activeKeys: Set<String>) {
+    if (activeKeys.isEmpty()) return
+    ongoingOperations.forEach { (key, deferred) ->
+      if (!activeKeys.contains(key) && activeKeys.none { key.startsWith(it) }) {
+        deferred.cancel()
+        ongoingOperations.remove(key, deferred)
+      }
+    }
+  }
+
+  fun removeThumbnailForVideo(video: Video) {
+    val diskKey = diskCacheKey(video)
+    val file = File(if (isNetworkUrl(video.path)) networkDiskDir else localDiskDir, keyToFileName(diskKey))
+    diskCacheLock.write {
+      if (file.exists()) file.delete()
+    }
+    val base = videoBaseKey(video)
+    synchronized(memoryCache) {
+      val snapshot = memoryCache.snapshot()
+      snapshot.keys.filter { it.startsWith(base) }.forEach { memoryCache.remove(it) }
+    }
+    diskVideoBaseKeyCache.remove(base)
   }
 
   suspend fun getThumbnail(
@@ -127,18 +186,14 @@ class ThumbnailRepository(
         memoryCache.get(key)
       }?.let { return@withContext it }
 
+      getCachedThumbnail(video, widthPx, heightPx)?.let { cached ->
+        return@withContext cached
+      }
+
       ongoingOperations[key]?.let { return@withContext it.await() }
 
       val candidate =
         repositoryScope.async {
-          getCachedThumbnail(video, widthPx, heightPx)?.let { cached ->
-            synchronized(memoryCache) {
-              memoryCache.put(key, cached)
-            }
-            _thumbnailReadyKeys.tryEmit(key)
-            return@async cached
-          }
-
           val bitmap =
             when {
               isHttpUrl(video.path) ->
@@ -157,7 +212,7 @@ class ThumbnailRepository(
             memoryCache.put(key, bitmap)
           }
           writeBitmapToDisk(diskCacheKey(video), bitmap, isNetworkUrl(video.path))
-          _thumbnailReadyKeys.tryEmit(key)
+          notifyKeyReady(key, bitmap)
           bitmap
         }
 
@@ -195,6 +250,7 @@ class ThumbnailRepository(
       synchronized(memoryCache) {
         memoryCache.put(key, scaled)
       }
+      notifyKeyReady(key, scaled)
       return@withContext scaled
     }
 
@@ -221,12 +277,16 @@ class ThumbnailRepository(
     ongoingOperations.clear()
     diskVideoBaseKeyCache.clear()
     networkThumbnailFailed.clear()
+    folderThumbnailCache.clear()
+    bitmapPool.clear()
+    keyListeners.clear()
 
     synchronized(memoryCache) {
       memoryCache.evictAll()
     }
 
     diskCacheLock.write {
+
       listOf(
         File(context.cacheDir, "thumbnails"),
         File(context.filesDir, "thumbnails"),
@@ -535,13 +595,22 @@ class ThumbnailRepository(
       runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
-        BitmapFactory.decodeFile(
-          file.absolutePath,
-          BitmapFactory.Options().apply {
-            inSampleSize = calculateThumbnailSampleSize(bounds.outWidth, bounds.outHeight, thumbnailMaxSize())
-            inPreferredConfig = Bitmap.Config.RGB_565
-          },
-        )
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@read null
+
+        val sampleSize = calculateThumbnailSampleSize(bounds.outWidth, bounds.outHeight, thumbnailMaxSize())
+        val options = BitmapFactory.Options().apply {
+          inSampleSize = sampleSize
+          inPreferredConfig = Bitmap.Config.RGB_565
+          inMutable = true
+          val targetW = bounds.outWidth / sampleSize
+          val targetH = bounds.outHeight / sampleSize
+          if (targetW > 0 && targetH > 0) {
+            bitmapPool.get(targetW, targetH, Bitmap.Config.RGB_565)?.let {
+              inBitmap = it
+            }
+          }
+        }
+        BitmapFactory.decodeFile(file.absolutePath, options)
       }.getOrNull()
     }
 
@@ -550,6 +619,7 @@ class ThumbnailRepository(
     bitmap: Bitmap,
     network: Boolean,
   ) {
+    if (bitmap.isRecycled) return
     val file = File(if (network) networkDiskDir else localDiskDir, keyToFileName(key))
     val encoded =
       runCatching {
@@ -593,18 +663,13 @@ class ThumbnailRepository(
 
     val scaledWidth = max(1, (bitmap.width * scale).roundToInt())
     val scaledHeight = max(1, (bitmap.height * scale).roundToInt())
-    val scaled =
-      try {
-        Bitmap.createScaledBitmap(bitmap, scaledWidth, scaledHeight, true)
-      } catch (_: IllegalArgumentException) {
-        // Bitmap was recycled between the check and the scale call
-        return bitmap
-      }
-    if (scaled != bitmap && !bitmap.isRecycled) {
-      bitmap.recycle()
+    return try {
+      Bitmap.createScaledBitmap(bitmap, scaledWidth, scaledHeight, true)
+    } catch (_: IllegalArgumentException) {
+      bitmap
     }
-    return scaled
   }
+
 
   private fun isNetworkUrl(path: String): Boolean =
     path.startsWith("http://", ignoreCase = true) ||
@@ -1011,6 +1076,14 @@ class ThumbnailRepository(
     heightPx: Int,
   ): String = "$path|network|$widthPx|$heightPx|${thumbnailModeKey()}|${thumbnailQualityKey()}"
 
+  fun getFolderThumbnailFromMemory(
+    folderId: String,
+    widthPx: Int,
+    heightPx: Int,
+  ): Bitmap? {
+    return folderThumbnailCache[folderId]
+  }
+
   /**
    * Get a thumbnail for a folder using the first video in the folder.
    * Returns null if the folder has no videos or thumbnail generation fails.
@@ -1022,6 +1095,7 @@ class ThumbnailRepository(
     heightPx: Int,
   ): Bitmap? =
     withContext(Dispatchers.IO) {
+      folderThumbnailCache[folderId]?.let { return@withContext it }
       if (videos.isEmpty()) return@withContext null
 
       // Filter out network videos if network thumbnails are disabled
@@ -1035,8 +1109,13 @@ class ThumbnailRepository(
       if (filteredVideos.isEmpty()) return@withContext null
 
       // Use the first video as the folder thumbnail
-      getThumbnail(filteredVideos.first(), widthPx, heightPx)
+      val bitmap = getThumbnail(filteredVideos.first(), widthPx, heightPx)
+      if (bitmap != null) {
+        folderThumbnailCache[folderId] = bitmap
+      }
+      bitmap
     }
+
 
   private fun folderSignature(
     videos: List<Video>,

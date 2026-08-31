@@ -42,10 +42,12 @@ class AppearancePreferences(
   preferenceStore: PreferenceStore,
 ) {
   val darkMode = preferenceStore.getEnum("dark_mode", DarkMode.System)
-  val appTheme = preferenceStore.getEnum("app_theme", AppTheme.Dynamic)
+  val appTheme = preferenceStore.getEnum("app_theme", AppTheme.CottonCandy)
   val amoledMode = preferenceStore.getBoolean("amoled_mode", false)
   val useSystemFont = preferenceStore.getBoolean("use_system_font", false)
-  val appFont = preferenceStore.getEnum("app_font", AppFont.ReferenceFont)
+  val appFont = preferenceStore.getEnum("app_font", AppFont.Poppins)
+  val customAppFontPath = preferenceStore.getString("custom_app_font_path", "")
+  val customAppFontName = preferenceStore.getString("custom_app_font_name", "")
 
   init {
     if (useSystemFont.get() && preferenceStore.getString("app_font", "").get().isEmpty()) {
@@ -58,13 +60,15 @@ class AppearancePreferences(
   val unplayedOldVideoDays = preferenceStore.getInt("unplayed_old_video_days", 7)
   val showNetworkThumbnails = preferenceStore.getBoolean("show_network_thumbnails", false)
   val seekbarStyle = preferenceStore.getEnum("seekbar_style", SeekbarStyle.Normal)
+  val useSeekbarEmoji = preferenceStore.getBoolean("use_seekbar_emoji", false)
+  val seekbarEmoji = preferenceStore.getString("seekbar_emoji", "🏀")
   val portraitPlaybackControlsPosition =
     preferenceStore.getEnum("portrait_playback_controls_position", PortraitPlaybackControlsPosition.Center)
   val showHomeTab = preferenceStore.getBoolean("show_home_tab", true)
   val showMusicTab = preferenceStore.getBoolean("show_music_tab", true)
   val showRecentsTab = preferenceStore.getBoolean("show_recents_tab", true)
   val showPlaylistsTab = preferenceStore.getBoolean("show_playlists_tab", true)
-  val showNetworkTab = preferenceStore.getBoolean("show_network_tab", false)
+  val showNetworkTab = preferenceStore.getBoolean("show_network_tab", true)
   val showJellyfinTab = preferenceStore.getBoolean("show_jellyfin_tab", false)
   val showQuickPlayFab = preferenceStore.getBoolean("show_quick_play_fab", true)
   val quickPlayFabDirect = preferenceStore.getBoolean("quick_play_fab_direct", false)

@@ -192,8 +192,7 @@ fun GestureHandler(
   val pinchToZoomGesture by playerPreferences.pinchToZoomGesture.collectAsState()
   val panAndZoomEnabled by playerPreferences.panAndZoomEnabled.collectAsState()
   val horizontalSwipeToSeek by playerPreferences.horizontalSwipeToSeek.collectAsState()
-  val horizontalSwipeSensitivity by playerPreferences.horizontalSwipeSensitivity.collectAsState()
-  val seekSensitivityEnum by playerPreferences.seekSensitivity.collectAsState()
+  val horizontalSwipeSeekSensitivity by playerPreferences.horizontalSwipeSeekSensitivity.collectAsState()
   val seekingStyle by playerPreferences.seekingStyle.collectAsState()
   var isLongPressing by remember { mutableStateOf(false) }
   var isDynamicSpeedControlActive by remember { mutableStateOf(false) }
@@ -1023,6 +1022,7 @@ fun GestureHandler(
           }
         }.pointerInput(
           horizontalSwipeToSeek,
+          horizontalSwipeSeekSensitivity,
           seekingStyle,
           areControlsLocked,
           gesturePreferences,
@@ -1054,9 +1054,12 @@ fun GestureHandler(
 
             var gestureType: String? = null
             var hasStartedSeeking = false
+            var wasPlayingBeforeGesture = false
             var initialVideoPosition = 0f
             var pendingSeekPosition: Float? = null
-            val seekSensitivity = seekSensitivityEnum.multiplier
+            val containerWidth = size.width.toFloat().coerceAtLeast(1f)
+            // Value 1 = ~2s per full screen swipe, Value 100 = ~600s (10m) per full screen swipe
+            val maxSwipeSeekSeconds = 2f + ((horizontalSwipeSeekSensitivity - 1).coerceIn(0, 99) / 99f) * 598f
 
             do {
               val event = awaitPointerEvent()
@@ -1104,6 +1107,10 @@ fun GestureHandler(
                     ) {
                       gestureType = "horizontal_seek"
                       hasStartedSeeking = true
+                      wasPlayingBeforeGesture = (paused == false)
+                      if (wasPlayingBeforeGesture) {
+                        PlaybackSession.command("set", "pause", "yes")
+                      }
                       initialVideoPosition = position?.toFloat() ?: 0f
                       pendingSeekPosition = initialVideoPosition
                       viewModel.showSeekBar()
@@ -1111,13 +1118,13 @@ fun GestureHandler(
                     }
 
                     if (gestureType == "horizontal_seek" && hasStartedSeeking) {
-                      val seekAmount = deltaX * seekSensitivity
+                      val seekAmount = (deltaX / containerWidth) * maxSwipeSeekSeconds
                       val targetPosition = (initialVideoPosition + seekAmount).coerceAtLeast(0f)
                       val maxDuration = duration?.toFloat() ?: 0f
                       val clampedPosition = targetPosition.coerceAtMost(maxDuration)
                       pendingSeekPosition = clampedPosition
 
-                      if (seekingStyle == SeekingStyle.PreviewScrubbing) {
+                      if (seekingStyle == SeekingStyle.PopupStyle) {
                         viewModel.updateSeekThumbnailPreview(clampedPosition, maxDuration)
                       } else {
                         viewModel.previewSeekTo(clampedPosition.toDouble())
@@ -1143,8 +1150,11 @@ fun GestureHandler(
               } else if (pointerCount > 1) {
                 if (hasStartedSeeking) {
                   hasStartedSeeking = false
-                  if (seekingStyle == SeekingStyle.PreviewScrubbing) {
+                  if (seekingStyle == SeekingStyle.PopupStyle) {
                     viewModel.hideSeekThumbnailPreview()
+                  }
+                  if (wasPlayingBeforeGesture) {
+                    PlaybackSession.command("set", "pause", "no")
                   }
                   viewModel.playerUpdate.update { PlayerUpdates.None }
                   if (gestureType == "horizontal_seek") {
@@ -1156,10 +1166,13 @@ fun GestureHandler(
             } while (event.changes.any { it.pressed })
 
             if (hasStartedSeeking) {
-              if (seekingStyle == SeekingStyle.PreviewScrubbing) {
+              if (seekingStyle == SeekingStyle.PopupStyle) {
                 viewModel.hideSeekThumbnailPreview()
               }
               pendingSeekPosition?.let { viewModel.seekTo(it.toDouble(), fast = false) }
+              if (wasPlayingBeforeGesture) {
+                PlaybackSession.command("set", "pause", "no")
+              }
               if (gestureType == "subtitle_dialog_seek") {
                 coroutineScope.launch {
                   delay(300)

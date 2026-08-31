@@ -2660,7 +2660,7 @@ class PlayerActivity :
   private fun isMiniPlayerEnabled(): Boolean {
     val isAudio = viewModel.isAudioOnly.value || isKnownAudioLaunch(intent) || isCurrentMediaKnownAudio()
     return if (isAudio) {
-      true
+      audioPreferences.enableAudioMiniPlayer.get()
     } else {
       playerPreferences.enableVideoMiniPlayer.get()
     }
@@ -5275,7 +5275,7 @@ class PlayerActivity :
               val durationMs = ((viewModel.duration ?: 0) * 1000L).coerceAtLeast(0L)
               val resolvedPosition = pos.coerceIn(0L, durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)
               val targetSeconds = resolvedPosition / 1000.0
-              val seekMode = if (playerPreferences.usePreciseSeeking.get()) "absolute+exact" else "absolute"
+              val seekMode = "absolute"
               PlaybackSession.command("seek", targetSeconds.toString(), seekMode)
             }
 

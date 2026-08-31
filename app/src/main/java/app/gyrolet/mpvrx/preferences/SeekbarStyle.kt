@@ -14,11 +14,11 @@ import app.gyrolet.mpvrx.R
 
 enum class SeekbarStyle(
   @StringRes val titleRes: Int,
+  val supportsDotEmoji: Boolean = true,
 ) {
-  Timeline(R.string.seekbar_style_timeline),
-  Normal(R.string.seekbar_style_normal),
-  Standard(R.string.seekbar_style_standard),
-  Wavy(R.string.seekbar_style_wavy),
-  Thick(R.string.seekbar_style_thick),
-  Slim(R.string.seekbar_style_slim),
+  Normal(R.string.seekbar_style_normal, supportsDotEmoji = true),
+  Standard(R.string.seekbar_style_standard, supportsDotEmoji = false),
+  Thick(R.string.seekbar_style_thick, supportsDotEmoji = false),
+  WaveDot(R.string.seekbar_style_wave_dot, supportsDotEmoji = true),
+  Glassmorphism(R.string.seekbar_style_glassmorphism, supportsDotEmoji = true),
 }

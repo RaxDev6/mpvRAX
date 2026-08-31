@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,22 +40,29 @@ fun CastPlayerButton(
 ) {
   var showPickerDialog by remember { mutableStateOf(false) }
   val controller = CastPlaybackController.instance
+  val castState = controller?.castState?.collectAsState()?.value
   val castContentDescription = stringResource(app.gyrolet.mpvrx.R.string.ui_cast)
+  val isConnected = castState?.isConnected == true
 
   Surface(
     shape = CircleShape,
     color =
       if (hideBackground) {
         ComposeColor.Transparent
+      } else if (isConnected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
       } else {
         MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
       },
-    contentColor = if (hideBackground) controlColor else MaterialTheme.colorScheme.onSurface,
+    contentColor = if (isConnected) MaterialTheme.colorScheme.primary else if (hideBackground) controlColor else MaterialTheme.colorScheme.onSurface,
     border =
       if (hideBackground) {
         null
       } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        BorderStroke(
+          1.dp,
+          if (isConnected) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        )
       },
     modifier =
       Modifier
@@ -68,6 +76,7 @@ fun CastPlayerButton(
       Icon(
         imageVector = PlayerButton.CAST.icon,
         contentDescription = castContentDescription,
+        tint = if (isConnected) MaterialTheme.colorScheme.primary else ComposeColor.Unspecified,
         modifier = Modifier.size(24.dp),
       )
     }
@@ -80,3 +89,4 @@ fun CastPlayerButton(
     )
   }
 }
+

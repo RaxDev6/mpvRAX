@@ -88,15 +88,6 @@ enum class Debanding(
   GPU(R.string.player_sheets_deband_gpu),
 }
 
-enum class SeekSensitivity(
-  @StringRes val titleRes: Int,
-  val multiplier: Float,
-) {
-  High(R.string.pref_seeking_sensitivity_high, 0.20f),
-  Medium(R.string.pref_seeking_sensitivity_medium, 0.08f),
-  Low(R.string.pref_seeking_sensitivity_low, 0.03f),
-}
-
 enum class MPVProfile(
   val displayName: String,
   val value: String,

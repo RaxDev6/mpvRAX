@@ -11,7 +11,10 @@ package app.gyrolet.mpvrx.ui.cast
 
 data class CastSessionState(
   val isConnected: Boolean = false,
+  val isConnecting: Boolean = false,
+  val protocol: CastProtocol? = null,
   val deviceName: String? = null,
+  val deviceManufacturer: String? = null,
   val isPlaying: Boolean = false,
   val isPaused: Boolean = false,
   val isBuffering: Boolean = false,
@@ -20,5 +23,13 @@ data class CastSessionState(
   val volume: Double = 1.0,
   val isMuted: Boolean = false,
   val playbackSpeed: Float = 1.0f,
+  val isSpeedControlSupported: Boolean = true,
   val title: String = "",
-)
+  val mediaSourceUrl: String? = null,
+  val errorMessage: String? = null,
+) {
+  val protocolLabel: String
+    get() = protocol?.displayName ?: "Casting"
+}
+
+

@@ -30,6 +30,7 @@ abstract class BaseBrowserViewModel(
 ) : AndroidViewModel(application),
   KoinComponent {
   protected val metadataCache: VideoMetadataCacheRepository by inject()
+  protected val thumbnailRepository: app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository by inject()
 
   /**
    * Observable recently played file path for highlighting
@@ -57,6 +58,9 @@ abstract class BaseBrowserViewModel(
     // Invalidate cache for deleted videos
     val paths = videos.map { it.path }
     metadataCache.invalidateVideos(paths)
+    videos.forEach { video ->
+      thumbnailRepository.removeThumbnailForVideo(video)
+    }
 
     return result
   }
@@ -79,6 +83,7 @@ abstract class BaseBrowserViewModel(
     // Invalidate cache for old path (new path will be re-cached on next access)
     result.onSuccess {
       metadataCache.invalidateVideo(oldPath)
+      thumbnailRepository.removeThumbnailForVideo(video)
     }
 
     return result

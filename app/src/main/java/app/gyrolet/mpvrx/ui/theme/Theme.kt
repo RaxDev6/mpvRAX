@@ -272,10 +272,11 @@ fun MpvrxTheme(
   val amoledMode by preferences.amoledMode.collectAsState()
   val appTheme by preferences.appTheme.collectAsState()
   val currentAppFont by preferences.appFont.collectAsState()
+  val customAppFontPath by preferences.customAppFontPath.collectAsState()
   val darkTheme = isSystemInDarkTheme()
   val context = LocalContext.current
 
-  val activeFontFamily = remember(currentAppFont) { currentAppFont.getFontFamily() }
+  val activeFontFamily = remember(currentAppFont, customAppFontPath) { currentAppFont.getFontFamily(customAppFontPath) }
   val activeTypography = remember(activeFontFamily) { createTypography(activeFontFamily) }
   val activeEmphasizedTypography = remember(activeTypography) { createEmphasizedTypography(activeTypography) }
 

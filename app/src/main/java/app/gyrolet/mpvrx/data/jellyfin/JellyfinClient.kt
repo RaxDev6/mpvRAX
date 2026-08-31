@@ -38,7 +38,7 @@ class JellyfinClient(
   companion object {
     const val TICKS_PER_SECOND = 10_000_000L
     private const val TAG = "JellyfinClient"
-    private const val CLIENT_NAME = "mpvRAX"
+    private const val CLIENT_NAME = "MpvRax"
     private const val DEVICE_NAME = "Android"
     private const val DEVICE_ID = "mpvrax-android-player"
     private const val VERSION = "1.0.0"

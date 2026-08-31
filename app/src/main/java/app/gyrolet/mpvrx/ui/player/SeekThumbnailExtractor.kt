@@ -47,7 +47,7 @@ class SeekThumbnailExtractor(
       return try {
         var raw =
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            // Priority 1: High-speed hardware scaled keyframe decoding (OPTION_CLOSEST_SYNC) - near instant (~10ms)
+            // Priority 1: High-speed hardware scaled keyframe decoding (OPTION_CLOSEST_SYNC) - near instant (~5-10ms)
             runCatching {
               r.getScaledFrameAtTime(
                 timeUs,
@@ -56,7 +56,29 @@ class SeekThumbnailExtractor(
                 targetSize,
               )
             }.getOrNull()
-              // Priority 2: Accurate scaled frame decoding fallback if sync frame is not returned
+              // Priority 2: Scaled previous sync frame if closest sync is not returned
+              ?: runCatching {
+                r.getScaledFrameAtTime(
+                  timeUs,
+                  MediaMetadataRetriever.OPTION_PREVIOUS_SYNC,
+                  targetSize,
+                  targetSize,
+                )
+              }.getOrNull()
+              // Priority 3: Scaled next sync frame
+              ?: runCatching {
+                r.getScaledFrameAtTime(
+                  timeUs,
+                  MediaMetadataRetriever.OPTION_NEXT_SYNC,
+                  targetSize,
+                  targetSize,
+                )
+              }.getOrNull()
+              // Priority 4: Full frame at time with sync
+              ?: runCatching {
+                r.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+              }.getOrNull()
+              // Priority 5: Fallback to exact frame if sync is not available
               ?: runCatching {
                 r.getScaledFrameAtTime(
                   timeUs,
@@ -65,14 +87,15 @@ class SeekThumbnailExtractor(
                   targetSize,
                 )
               }.getOrNull()
-              ?: runCatching {
-                r.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-              }.getOrNull()
               ?: r.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
           } else {
             runCatching {
               r.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            }.getOrNull() ?: r.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+            }.getOrNull()
+              ?: runCatching {
+                r.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_PREVIOUS_SYNC)
+              }.getOrNull()
+              ?: r.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
           }
 
         if (raw != null) {
@@ -129,6 +152,10 @@ class SeekThumbnailExtractor(
       when {
         source.startsWith("content://", ignoreCase = true) -> {
           r.setDataSource(context, Uri.parse(source))
+        }
+        source.startsWith("file://", ignoreCase = true) -> {
+          val parsedPath = Uri.parse(source).path ?: source.removePrefix("file://")
+          r.setDataSource(parsedPath)
         }
         source.startsWith("http://", ignoreCase = true) || source.startsWith("https://", ignoreCase = true) -> {
           val customHeaders = headers.orEmpty()

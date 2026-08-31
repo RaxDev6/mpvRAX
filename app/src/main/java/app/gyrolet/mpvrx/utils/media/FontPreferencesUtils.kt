@@ -60,6 +60,79 @@ fun copyFontsFromDirectory(
 
 // getSimplifiedPathFromUri is defined in AdvancedPreferencesScreen.kt within this package.
 
+/** Ensures bundled app fonts are exported to the internal fonts directory for mpv & subtitles. */
+fun ensureBundledAppFontsExported(context: Context) {
+  val destinationDir = File(context.filesDir, "fonts")
+  if (!destinationDir.exists()) {
+    destinationDir.mkdirs()
+  }
+  val fontMap =
+    mapOf(
+      "Poppins-Regular.ttf" to app.gyrolet.mpvrx.R.font.font_poppins_regular,
+      "Poppins-Bold.ttf" to app.gyrolet.mpvrx.R.font.font_poppins_bold,
+      "Inter-Regular.ttf" to app.gyrolet.mpvrx.R.font.font_inter,
+      "RobotoFlex-Regular.ttf" to app.gyrolet.mpvrx.R.font.roboto_flex,
+      "NunitoSans-Regular.ttf" to app.gyrolet.mpvrx.R.font.font_nunito_sans,
+      "PlusJakartaSans-Regular.ttf" to app.gyrolet.mpvrx.R.font.font_plus_jakarta_sans,
+      "GoogleSansRounded-Regular.ttf" to app.gyrolet.mpvrx.R.font.gflex_variable,
+    )
+  for ((filename, resId) in fontMap) {
+    val targetFile = File(destinationDir, filename)
+    if (!targetFile.exists() || targetFile.length() == 0L) {
+      runCatching {
+        context.resources.openRawResource(resId).use { input ->
+          targetFile.outputStream().use { output ->
+            input.copyTo(output)
+          }
+        }
+      }
+    }
+  }
+}
+
+/** Imports a custom font file (.ttf / .otf) from Uri into internal fonts storage. */
+suspend fun importCustomFontFile(
+  context: Context,
+  uri: Uri,
+): CustomFontEntry? =
+  withContext(Dispatchers.IO) {
+    runCatching {
+      val destinationDir = File(context.filesDir, "fonts")
+      if (!destinationDir.exists()) destinationDir.mkdirs()
+
+      val contentResolver = context.contentResolver
+      var displayName = "custom_font_${System.currentTimeMillis()}.ttf"
+      contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+          val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+          if (nameIndex != -1) {
+            val name = cursor.getString(nameIndex)
+            if (!name.isNullOrBlank()) displayName = name
+          }
+        }
+      }
+      if (!displayName.lowercase(Locale.ROOT).matches(".*\\.(ttf|otf|ttc)$".toRegex())) {
+        displayName = "$displayName.ttf"
+      }
+
+      val outputFile = File(destinationDir, displayName)
+      contentResolver.openInputStream(uri)?.use { input ->
+        outputFile.outputStream().use { output ->
+          input.copyTo(output)
+        }
+      }
+
+      val familyName =
+        runCatching {
+          outputFile.inputStream().use { input ->
+            TTFFile.open(input).families.values.firstOrNull()
+          }
+        }.getOrNull() ?: displayName.substringBeforeLast('.')
+
+      CustomFontEntry(familyName = familyName, file = outputFile)
+    }.getOrNull()
+  }
+
 /** Represents a custom font discovered in the app's internal fonts directory. */
 data class CustomFontEntry(
   val familyName: String,
@@ -72,6 +145,7 @@ data class CustomFontEntry(
  */
 suspend fun loadCustomFontEntries(context: Context): List<CustomFontEntry> =
   withContext(Dispatchers.IO) {
+    ensureBundledAppFontsExported(context)
     val fontsDir = File(context.filesDir, "fonts")
     if (!fontsDir.exists()) return@withContext emptyList()
 

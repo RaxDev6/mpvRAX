@@ -1066,6 +1066,8 @@ internal fun VideoListContent(
               val currentVideos = latestVideosWithInfo
               indices.mapNotNull { index -> currentVideos.getOrNull(index)?.video }
             }.collectLatest { visibleVideos ->
+              val activeKeys = visibleVideos.map { thumbnailRepository.thumbnailKey(it, thumbWidthPx, thumbHeightPx) }.toSet()
+              thumbnailRepository.updateActiveWindow(activeKeys)
               thumbnailRepository.startFolderThumbnailGeneration(
                 folderId = generationId,
                 videos = visibleVideos,

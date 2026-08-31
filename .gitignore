@@ -163,4 +163,4 @@ lint/tmp/
 *.keystore
 key.properties
 secrets.properties
-mpvRAX-release.jks
+MpvRax-release.jks

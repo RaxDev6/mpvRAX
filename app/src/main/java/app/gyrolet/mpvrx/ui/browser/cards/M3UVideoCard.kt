@@ -49,6 +49,7 @@ import app.gyrolet.mpvrx.domain.thumbnail.ThumbnailRepository
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import app.gyrolet.mpvrx.presentation.components.RemoteImage
+import app.gyrolet.mpvrx.ui.browser.components.VideoQualityBadge
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import kotlinx.coroutines.Dispatchers
@@ -221,6 +222,12 @@ fun M3UVideoCard(
             contentDescription = null,
             modifier = Modifier.size(42.dp),
             tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f),
+          )
+        }
+        if (video != null) {
+          VideoQualityBadge(
+            video = video,
+            modifier = Modifier.align(Alignment.TopEnd),
           )
         }
       }

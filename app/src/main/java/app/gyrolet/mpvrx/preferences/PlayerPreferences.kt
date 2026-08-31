@@ -17,7 +17,6 @@ import app.gyrolet.mpvrx.ui.player.ControlsAnimationStyle
 import app.gyrolet.mpvrx.ui.player.NavigationAnimStyle
 import app.gyrolet.mpvrx.ui.player.PlayerOrientation
 import app.gyrolet.mpvrx.ui.player.RepeatMode
-import app.gyrolet.mpvrx.ui.player.SeekSensitivity
 import app.gyrolet.mpvrx.ui.player.VideoAspect
 import app.gyrolet.mpvrx.ui.player.VideoOpenAnimation
 import app.gyrolet.mpvrx.ui.player.screenshot.ScreenshotFormat
@@ -46,32 +45,37 @@ enum class PlayerClockFormat(
 class PlayerPreferences(
   preferenceStore: PreferenceStore,
 ) {
-  val orientation = preferenceStore.getEnum("player_orientation", PlayerOrientation.Video)
+  val orientation = preferenceStore.getEnum("player_orientation", PlayerOrientation.Free)
   val invertDuration = preferenceStore.getBoolean("invert_duration")
   val holdForMultipleSpeed = preferenceStore.getFloat("hold_for_multiple_speed", 2f)
   val showDoubleTapOvals = preferenceStore.getBoolean("show_double_tap_ovals", true)
   val showSeekTimeWhileSeeking = preferenceStore.getBoolean("show_seek_time_while_seeking", true)
-  val usePreciseSeeking = preferenceStore.getBoolean("use_precise_seeking", false)
   val seekingStyle =
     preferenceStore.getObject(
       key = "seeking_style",
-      defaultValue = SeekingStyle.PreviewScrubbing,
+      defaultValue = SeekingStyle.PopupStyle,
       serializer = { it.name },
       deserializer = { SeekingStyle.fromString(it) },
     )
   val useThumbFastSeekPreview = preferenceStore.getBoolean("use_thumbfast_seek_preview", true)
   val showBufferedRange = preferenceStore.getBoolean("show_buffered_range", false)
-  val showChapterIndicators = preferenceStore.getBoolean("show_chapter_indicators", true)
+  val showChapterIndicators = preferenceStore.getBoolean("show_chapter_indicators", false)
   val timelineStartTimeColor = preferenceStore.getInt("timeline_start_time_color", 0xFFFFFFFF.toInt())
   val timelineEndTimeColor = preferenceStore.getInt("timeline_end_time_color", 0xFFFFFFFF.toInt())
   val seekbarProgressColor = preferenceStore.getInt("seekbar_progress_color", 0)
+  val seekbarColorType = preferenceStore.getEnum("seekbar_color_type", SeekbarColorType.Solid)
+  val seekbarGradientStartColor = preferenceStore.getInt("seekbar_gradient_start_color", 0xFF42A5F5.toInt())
+  val seekbarGradientEndColor = preferenceStore.getInt("seekbar_gradient_end_color", 0xFFE91E63.toInt())
+  val seekbarGradientDirection = preferenceStore.getEnum("seekbar_gradient_direction", SeekbarGradientDirection.Horizontal)
+  val seekbarGradientApplyToActive = preferenceStore.getBoolean("seekbar_gradient_apply_to_active", true)
+  val seekbarGradientApplyToThumb = preferenceStore.getBoolean("seekbar_gradient_apply_to_thumb", true)
+  val seekbarGradientApplyToBuffered = preferenceStore.getBoolean("seekbar_gradient_apply_to_buffered", false)
 
   val brightnessGesture = preferenceStore.getBoolean("gestures_brightness", true)
   val volumeGesture = preferenceStore.getBoolean("volume_brightness", true)
   val pinchToZoomGesture = preferenceStore.getBoolean("pinch_to_zoom_gesture", true)
   val horizontalSwipeToSeek = preferenceStore.getBoolean("horizontal_swipe_to_seek", true)
-  val horizontalSwipeSensitivity = preferenceStore.getFloat("horizontal_swipe_sensitivity", 0.05f)
-  val seekSensitivity = preferenceStore.getEnum("seeking_sensitivity", SeekSensitivity.Medium)
+  val horizontalSwipeSeekSensitivity = preferenceStore.getInt("horizontal_swipe_seek_sensitivity", 10)
 
   val customAspectRatios = preferenceStore.getStringSet("custom_aspect_ratios", emptySet())
   val lastVideoAspect = preferenceStore.getEnum("last_video_aspect", VideoAspect.Fit)
@@ -145,7 +149,7 @@ class PlayerPreferences(
   val shuffleEnabled = preferenceStore.getBoolean("shuffle_enabled", false)
 
   // New: autoplay next video when current file ends
-  val autoplayNextVideo = preferenceStore.getBoolean("autoplay_next_video", true)
+  val autoplayNextVideo = preferenceStore.getBoolean("autoplay_next_video", false)
   val autoplayNextAudio = preferenceStore.getBoolean("autoplay_next_audio", true)
 
   val autoPiPOnNavigation = preferenceStore.getBoolean("auto_pip_on_navigation", false)

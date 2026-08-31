@@ -25,14 +25,25 @@ class AudioPreferences(
   val volumeBoostCap = preferenceStore.getInt("audio_volume_boost_cap", 100)
   val backgroundPlayback = preferenceStore.getBoolean("auto_background_video_playback", false)
   /** Audio-player-only background playback. */
-  val audioBackgroundPlayback = preferenceStore.getBoolean("auto_background_audio_playback", false)
+  val audioBackgroundPlayback = preferenceStore.getBoolean("auto_background_audio_playback", true)
+  val enableAudioMiniPlayer = preferenceStore.getBoolean("enable_audio_mini_player", true)
   val volumeNormalization = preferenceStore.getBoolean("audio_volume_normalization", false)
   val drcEnabled = preferenceStore.getBoolean("audio_drc_enabled", false)
   val showAudioVisualizer = preferenceStore.getBoolean("show_audio_visualizer", true)
   val audioVisualizerStyle = preferenceStore.getEnum("audio_visualizer_style", AudioVisualizerStyle.Blob)
   val audioOrientation = preferenceStore.getEnum("audio_player_orientation", AudioPlayerOrientation.Auto)
   val audioAmbientMode = preferenceStore.getBoolean("audio_ambient_mode", true)
-  val audioSeekbarStyle = preferenceStore.getEnum("audio_seekbar_style", AudioSeekbarStyle.Timeline)
+  val audioSeekbarStyle = preferenceStore.getEnum("audio_seekbar_style", AudioSeekbarStyle.WaveDot)
+  val useAudioSeekbarEmoji = preferenceStore.getBoolean("use_audio_seekbar_emoji", false)
+  val audioSeekbarEmoji = preferenceStore.getString("audio_seekbar_emoji", "🏀")
+  val audioSeekbarProgressColor = preferenceStore.getInt("audio_seekbar_progress_color", 0)
+  val audioSeekbarColorType = preferenceStore.getEnum("audio_seekbar_color_type", SeekbarColorType.Solid)
+  val audioSeekbarGradientStartColor = preferenceStore.getInt("audio_seekbar_gradient_start_color", 0xFFFF5722.toInt())
+  val audioSeekbarGradientEndColor = preferenceStore.getInt("audio_seekbar_gradient_end_color", 0xFFE91E63.toInt())
+  val audioSeekbarGradientDirection = preferenceStore.getEnum("audio_seekbar_gradient_direction", SeekbarGradientDirection.Horizontal)
+  val audioSeekbarGradientApplyToActive = preferenceStore.getBoolean("audio_seekbar_gradient_apply_to_active", true)
+  val audioSeekbarGradientApplyToThumb = preferenceStore.getBoolean("audio_seekbar_gradient_apply_to_thumb", true)
+  val audioSeekbarGradientApplyToBuffered = preferenceStore.getBoolean("audio_seekbar_gradient_apply_to_buffered", false)
   val includeVideoAudios = preferenceStore.getBoolean("include_video_audios", false)
   val enabledMusicTabs = preferenceStore.getStringSet(
     "enabled_music_tabs",
@@ -105,12 +116,13 @@ enum class AudioChannels(
 
 enum class AudioSeekbarStyle(
   @StringRes val titleRes: Int,
+  val supportsDotEmoji: Boolean = true,
 ) {
-  Timeline(R.string.seekbar_style_timeline),
-  Normal(R.string.seekbar_style_normal),
-  Standard(R.string.seekbar_style_standard),
-  Wavy(R.string.seekbar_style_wavy),
-  Thick(R.string.seekbar_style_thick),
-  Slim(R.string.seekbar_style_slim),
+  Normal(R.string.seekbar_style_normal, supportsDotEmoji = true),
+  Standard(R.string.seekbar_style_standard, supportsDotEmoji = false),
+  Thick(R.string.seekbar_style_thick, supportsDotEmoji = false),
+  WaveDot(R.string.seekbar_style_wave_dot, supportsDotEmoji = true),
+  Heartbeat(R.string.seekbar_style_heartbeat, supportsDotEmoji = true),
+  Equalizer(R.string.seekbar_style_equalizer, supportsDotEmoji = true),
 }
 

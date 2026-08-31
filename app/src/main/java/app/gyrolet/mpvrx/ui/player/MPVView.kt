@@ -278,8 +278,7 @@ class MPVView(
     // This prevents long-term jitter buildup without aggressively sacrificing smoothness.
     PlaybackSession.setOptionString("framedrop", "vo")
 
-    val preciseSeek = playerPreferences.usePreciseSeeking.get()
-    PlaybackSession.setOptionString("hr-seek", if (preciseSeek) "yes" else "default")
+    PlaybackSession.setOptionString("hr-seek", "default")
     PlaybackSession.setOptionString("hr-seek-framedrop", "yes")
 
     // Use audio-based video sync for better frame pacing.

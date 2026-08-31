@@ -60,12 +60,15 @@ import app.gyrolet.mpvrx.ui.theme.spacing
 import com.github.k1rakishou.fsaf.FileManager
 import com.yubyf.truetypeparser.TTFFile
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import me.zhanghai.compose.preference.ListPreference
-import me.zhanghai.compose.preference.ListPreferenceType
-import me.zhanghai.compose.preference.ProvidePreferenceLocals
-import me.zhanghai.compose.preference.preferenceTheme
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import app.gyrolet.mpvrx.utils.media.ensureBundledAppFontsExported
+import app.gyrolet.mpvrx.utils.media.importCustomFontFile
+import app.gyrolet.mpvrx.utils.media.loadCustomFontEntries
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 @SuppressLint("MutableCollectionMutableState")
@@ -80,30 +83,42 @@ fun SubtitleSettingsTypographyCard(
   val fileManager = koinInject<FileManager>()
   var isExpanded by remember { mutableStateOf(true) }
   val fonts by remember { mutableStateOf(mutableListOf<String>("Default")) }
+  var fontRefreshTrigger by remember { mutableStateOf(0) }
+  val scope = rememberCoroutineScope()
+
+  val fontPickerLauncher =
+    rememberLauncherForActivityResult(
+      ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+      if (uri == null) return@rememberLauncherForActivityResult
+      scope.launch {
+        val entry = importCustomFontFile(context, uri)
+        if (entry != null) {
+          preferences.font.set(entry.familyName)
+          PlaybackSession.setPropertyString("sub-font", entry.familyName)
+          PlaybackSession.setPropertyString("secondary-sub-font", entry.familyName)
+          fontRefreshTrigger++
+          Toast.makeText(context, "Added font: ${entry.familyName}", Toast.LENGTH_SHORT).show()
+        } else {
+          Toast.makeText(context, "Failed to load font file", Toast.LENGTH_SHORT).show()
+        }
+      }
+    }
+
   var fontsLoadingIndicator: (@Composable () -> Unit)? by remember {
     val indicator: (@Composable () -> Unit) = {
       CircularProgressIndicator(Modifier.size(32.dp))
     }
     mutableStateOf(indicator)
   }
-  LaunchedEffect(Unit) {
-    withContext(Dispatchers.IO) {
-      val fontsDir = fileManager.fromPath(context.filesDir.path + "/fonts")
-      if (fileManager.exists(fontsDir)) {
-        fonts.addAll(
-          fileManager
-            .listFiles(fontsDir)
-            .filter { fileManager.isFile(it) && fileManager.getName(it).lowercase().matches(".*\\.[ot]tf$".toRegex()) }
-            .mapNotNull {
-              runCatching {
-                TTFFile
-                  .open(fileManager.getInputStream(it) ?: return@mapNotNull null)
-                  .families.values
-                  .first()
-              }.getOrNull()
-            }.distinct(),
-        )
-      }
+  LaunchedEffect(fontRefreshTrigger) {
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+      ensureBundledAppFontsExported(context)
+      val entries = loadCustomFontEntries(context).map { it.familyName }.distinct()
+      fonts.clear()
+      fonts.add("Default")
+      fonts.addAll(entries)
+      fonts.add("+ Add Custom Font File...")
       fontsLoadingIndicator = null
     }
   }
@@ -227,10 +242,14 @@ fun SubtitleSettingsTypographyCard(
           options = fonts.toImmutableList(),
           label = stringResource(R.string.player_sheets_sub_typography_font),
           onValueChangedEvent = {
-            val actualFont = if (it == "Default") "" else it
-            preferences.font.set(actualFont)
-            PlaybackSession.setPropertyString("sub-font", actualFont)
-            PlaybackSession.setPropertyString("secondary-sub-font", actualFont)
+            if (it == "+ Add Custom Font File...") {
+              fontPickerLauncher.launch(arrayOf("*/*"))
+            } else {
+              val actualFont = if (it == "Default") "" else it
+              preferences.font.set(actualFont)
+              PlaybackSession.setPropertyString("sub-font", actualFont)
+              PlaybackSession.setPropertyString("secondary-sub-font", actualFont)
+            }
           },
           leadingIcon = fontsLoadingIndicator,
         )
@@ -249,24 +268,23 @@ fun SubtitleSettingsTypographyCard(
       ) {
         Icon(Icons.RoundedFilled.FormatSize, null)
       }
-      ProvidePreferenceLocals(
-        theme = preferenceTheme(iconContainerMinWidth = 64.dp),
-      ) {
-        ListPreference(
-          borderStyle,
-          onValueChange = {
-            preferences.borderStyle.set(it)
-            PlaybackSession.setPropertyString("sub-border-style", it.value)
-            PlaybackSession.setPropertyString("secondary-sub-border-style", it.value)
-          },
-          title = { Text(stringResource(R.string.player_sheets_subtitles_border_style)) },
-          valueToText = { AnnotatedString(resources.getString(it.titleRes)) },
-          values = SubtitlesBorderStyle.entries,
-          type = ListPreferenceType.DROPDOWN_MENU,
-          summary = { Text(stringResource(borderStyle.titleRes)) },
-          icon = { Icon(Icons.RoundedFilled.BorderStyle, null) },
-        )
+      val borderStyleOptions = remember {
+        SubtitlesBorderStyle.entries.map { resources.getString(it.titleRes) }.toImmutableList()
       }
+      ExposedTextDropDownMenu(
+        selectedValue = stringResource(borderStyle.titleRes),
+        options = borderStyleOptions,
+        label = stringResource(R.string.player_sheets_subtitles_border_style),
+        onValueChangedEvent = { selectedName ->
+          val selected = SubtitlesBorderStyle.entries.firstOrNull {
+            resources.getString(it.titleRes) == selectedName
+          } ?: SubtitlesBorderStyle.OutlineAndShadow
+          preferences.borderStyle.set(selected)
+          PlaybackSession.setPropertyString("sub-border-style", selected.value)
+          PlaybackSession.setPropertyString("secondary-sub-border-style", selected.value)
+        },
+        leadingIcon = { Icon(Icons.RoundedFilled.BorderStyle, null) },
+      )
       SliderItem(
         stringResource(R.string.player_sheets_sub_typography_border_size),
         value = borderSize ?: preferences.borderSize.get(),
