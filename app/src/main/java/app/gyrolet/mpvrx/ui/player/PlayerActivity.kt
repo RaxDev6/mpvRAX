@@ -943,6 +943,30 @@ class PlayerActivity :
     }
   }
 
+<<<<<<< HEAD
+=======
+  private fun youtubeAmbientPictureBounds(
+    picture: MpvVideoRect,
+    viewport: IntSize,
+    scale: Float,
+    panX: Float,
+    panY: Float,
+  ): Rect {
+    if (viewport.width <= 0 || viewport.height <= 0) return Rect.Zero
+    val bounds = picture.scaledTo(viewport.width, viewport.height)
+    if (!bounds.intersect(0, 0, viewport.width, viewport.height)) return Rect.Zero
+    val dx = (1f - scale) * viewport.width / 2f + panX
+    val dy = (1f - scale) * viewport.height / 2f + panY
+    return Rect(bounds.left * scale + dx, bounds.top * scale + dy, bounds.right * scale + dx, bounds.bottom * scale + dy)
+  }
+
+  private var lastVideoTransformGeneration = -1L
+  private var lastVideoTransformZoom: Float? = null
+  private var lastVideoTransformPanX: Float? = null
+  private var lastVideoTransformPanY: Float? = null
+  private var lastVideoTransformFollowVideo: Boolean? = null
+
+>>>>>>> e92e9780e (fix(network,player): repair DLNA discovery/connection and reduce pinch zoom lag)
   private fun setupVideoTransformObserver() {
     lifecycleScope.launch {
       repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -959,6 +983,7 @@ class PlayerActivity :
           binding.player.translationX = panX
           binding.player.translationY = panY
 
+<<<<<<< HEAD
           if (canIssueMpvCommands()) {
             val scaleByWindow = subtitlesPreferences.scaleByWindow.get()
             val baseSubScale = subtitlesPreferences.subScale.get()
@@ -967,6 +992,47 @@ class PlayerActivity :
               ?: resources.displayMetrics.widthPixels.toFloat()
             val h = player.height.takeIf { it > 0 }?.toFloat()
               ?: resources.displayMetrics.heightPixels.toFloat()
+=======
+  private fun applyVideoTransform() {
+    val zoom = viewModel.videoZoom.value
+    val panX = viewModel.videoPanX.value
+    val panY = viewModel.videoPanY.value
+    // A SurfaceView transform zooms video, libass subtitles and mpv's OSD as one composited image;
+    // mpv's video-zoom moves only the video plane and leaves overlays where they are.
+    val followVideo = playerPreferences.overlaysFollowVideoZoom.get()
+    val viewScale = if (followVideo) videoZoomMultiplier(zoom) else 1f
+    binding.player.scaleX = viewScale
+    binding.player.scaleY = viewScale
+    binding.player.translationX = if (followVideo) panX else 0f
+    binding.player.translationY = if (followVideo) panY else 0f
+    if (!canIssueMpvCommands()) return
+    val generation = PlaybackSession.state.value.generation
+    if (generation == lastVideoTransformGeneration &&
+      zoom == lastVideoTransformZoom && panX == lastVideoTransformPanX &&
+      panY == lastVideoTransformPanY && followVideo == lastVideoTransformFollowVideo
+    ) return
+    lastVideoTransformGeneration = generation
+    lastVideoTransformZoom = zoom
+    lastVideoTransformPanX = panX
+    lastVideoTransformPanY = panY
+    lastVideoTransformFollowVideo = followVideo
+    val (mpvPanX, mpvPanY) = if (followVideo) {
+      0f to 0f
+    } else {
+      val croppedAspect = PlaybackSession.propString["video-crop"].value
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { VideoAspectGeometry.currentEffectiveDisplayAspect() }
+      val aspect = (croppedAspect ?: PlaybackSession.getPropertyDouble("video-out-params/aspect")
+        ?: PlaybackSession.getPropertyDouble("video-params/aspect") ?: 0.0).toFloat()
+      videoPanFractions(player.width.toFloat(), player.height.toFloat(), aspect, zoom, panX, panY)
+    }
+    PlaybackSession.setPropertyFloat("video-zoom", if (followVideo) 0f else zoom)
+    PlaybackSession.setPropertyFloat("video-pan-x", mpvPanX)
+    PlaybackSession.setPropertyFloat("video-pan-y", mpvPanY)
+    viewModel.onAmbientGeometryChanged()
+    applySubtitleBlendMode()
+  }
+>>>>>>> e92e9780e (fix(network,player): repair DLNA discovery/connection and reduce pinch zoom lag)
 
             if (scaleByWindow && (scale != 1f || panX != 0f || panY != 0f)) {
               val compensatedSubScale = (baseSubScale / scale).coerceIn(0.05f, 10f)

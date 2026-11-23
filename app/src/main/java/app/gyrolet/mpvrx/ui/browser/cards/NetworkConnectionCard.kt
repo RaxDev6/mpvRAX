@@ -35,7 +35,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+<<<<<<< HEAD
 import androidx.compose.ui.text.font.FontWeight
+=======
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+>>>>>>> e92e9780e (fix(network,player): repair DLNA discovery/connection and reduce pinch zoom lag)
 import androidx.compose.ui.unit.dp
 import app.gyrolet.mpvrx.domain.network.NetworkConnection
 import app.gyrolet.mpvrx.ui.icons.Icon
@@ -161,6 +166,8 @@ fun NetworkConnectionCard(
           text = "Error: $error",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.error,
+          maxLines = 3,
+          overflow = TextOverflow.Ellipsis,
           modifier = Modifier.padding(top = 8.dp),
         )
       }
