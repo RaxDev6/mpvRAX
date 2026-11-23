@@ -450,8 +450,8 @@ fun VideoCard(
                   .spacedBy(4.dp),
             ) {
               if (showSubtitleIndicator && !video.isAudio) {
-                if (video.hasEmbeddedSubtitles && video.subtitleCodec.isNotBlank()) {
-                  video.subtitleCodec.split(" ").forEach { codec ->
+                if (video.hasEmbeddedSubtitles || video.subtitleCodec.isNotBlank()) {
+                  video.subtitleCodec.split(" ").filter(String::isNotBlank).ifEmpty { listOf("TEXT") }.forEach { codec ->
                     Text(
                       text = codec,
                       style = MaterialTheme.typography.labelSmall,
@@ -749,8 +749,8 @@ fun VideoCard(
                   .spacedBy(4.dp),
             ) {
               if (showSubtitleIndicator && !video.isAudio) {
-                if (video.hasEmbeddedSubtitles && video.subtitleCodec.isNotBlank()) {
-                  video.subtitleCodec.split(" ").forEach { codec ->
+                if (video.hasEmbeddedSubtitles || video.subtitleCodec.isNotBlank()) {
+                  video.subtitleCodec.split(" ").filter(String::isNotBlank).ifEmpty { listOf("TEXT") }.forEach { codec ->
                     Text(
                       text = codec,
                       style = MaterialTheme.typography.labelSmall,

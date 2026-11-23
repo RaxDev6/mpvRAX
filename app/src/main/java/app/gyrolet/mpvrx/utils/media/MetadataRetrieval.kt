@@ -13,9 +13,11 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import app.gyrolet.mpvrx.database.repository.VideoMetadataCacheRepository
+import app.gyrolet.mpvrx.domain.archive.ZipArchiveMedia
 import app.gyrolet.mpvrx.domain.media.model.Video
 import app.gyrolet.mpvrx.domain.media.model.VideoFolder
 import app.gyrolet.mpvrx.preferences.BrowserPreferences
+import app.gyrolet.mpvrx.utils.storage.VideoScanUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -39,9 +41,10 @@ object MetadataRetrieval {
   fun isMetadataNeeded(browserPreferences: BrowserPreferences): Boolean {
     // Video card chips
     val needsVideoMetadata =
-      browserPreferences.showResolutionChip.get() ||
+      browserPreferences.showDurationField.get() ||
+        browserPreferences.showResolutionChip.get() ||
         browserPreferences.showFramerateInResolution.get() ||
-        browserPreferences.showSubtitleIndicator.get()
+          browserPreferences.showSubtitleIndicator.get()
 
     // Folder card chips
     val needsFolderMetadata = browserPreferences.showTotalDurationChip.get()
@@ -53,7 +56,8 @@ object MetadataRetrieval {
    * Checks if video-specific metadata is needed
    */
   fun isVideoMetadataNeeded(browserPreferences: BrowserPreferences): Boolean =
-    browserPreferences.showResolutionChip.get() ||
+    browserPreferences.showDurationField.get() ||
+      browserPreferences.showResolutionChip.get() ||
       browserPreferences.showFramerateInResolution.get() ||
       browserPreferences.showSubtitleIndicator.get()
 
@@ -62,6 +66,41 @@ object MetadataRetrieval {
    */
   fun isFolderMetadataNeeded(browserPreferences: BrowserPreferences): Boolean =
     browserPreferences.showTotalDurationChip.get()
+
+  fun needsVideoMetadata(video: Video, preferences: BrowserPreferences): Boolean {
+    if (ZipArchiveMedia.isPlaybackUri(video.uri.toString())) return false
+    return (preferences.showDurationField.get() && video.duration <= 0L) ||
+      (!video.isAudio && (
+        (preferences.showResolutionChip.get() && (video.width == 0 || video.height == 0)) ||
+          (preferences.showFramerateInResolution.get() && (!video.fps.isFinite() || video.fps <= 0f)) ||
+        (preferences.showSubtitleIndicator.get() && video.subtitleCodec.isEmpty())
+        ))
+  }
+
+  internal fun withMetadata(video: Video, metadata: MediaInfoOps.VideoMetadata): Video {
+    val duration = metadata.durationMs.takeIf { it > 0L } ?: video.duration
+    val width = metadata.width.takeIf { it > 0 } ?: video.width
+    val height = metadata.height.takeIf { it > 0 } ?: video.height
+    val fps = metadata.fps.takeIf { it.isFinite() && it > 0f } ?: video.fps
+    return video.copy(
+      duration = duration,
+      durationFormatted = if (duration > 0L) formatDuration(duration) else "",
+      width = width,
+      height = height,
+      fps = fps,
+      resolution = formatResolutionWithFps(width, height, fps),
+      hasEmbeddedSubtitles = metadata.hasEmbeddedSubtitles || video.hasEmbeddedSubtitles,
+      subtitleCodec = metadata.subtitleCodec.ifBlank { video.subtitleCodec },
+    )
+  }
+
+  suspend fun restoreCachedContentMetadata(
+    videos: List<Video>,
+    metadataCache: VideoMetadataCacheRepository,
+  ): List<Video> {
+    val cached = metadataCache.getCachedContentMetadata(videos)
+    return videos.map { video -> cached[video.path]?.let { withMetadata(video, it) } ?: video }
+  }
 
   /**
    * Enriches a video with metadata only if needed

@@ -11,6 +11,7 @@ package app.gyrolet.mpvrx.ui.browser.recentlyplayed
 
 import android.app.Application
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -24,7 +25,10 @@ import app.gyrolet.mpvrx.database.repository.VideoMetadataCacheRepository
 import app.gyrolet.mpvrx.domain.media.model.Video
 import app.gyrolet.mpvrx.domain.recentlyplayed.repository.RecentlyPlayedRepository
 import app.gyrolet.mpvrx.utils.permission.PermissionUtils
+import app.gyrolet.mpvrx.utils.media.MetadataRetrieval
+import app.gyrolet.mpvrx.utils.media.ScopedHiddenFolderScanner
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -143,7 +147,9 @@ class RecentlyPlayedViewModel(
         }
 
         val video =
-          if (isNetworkUri) {
+          if (filePath.startsWith("content://", ignoreCase = true)) {
+            entity?.let { createVideoFromContentUri(Uri.parse(filePath), it) }
+          } else if (isNetworkUri) {
             // For network URLs, create video object directly using parsed title from entity
             createNetworkVideoFromUrl(filePath, entity?.videoTitle, entity)
           } else {
@@ -165,6 +171,8 @@ class RecentlyPlayedViewModel(
       // Sort by timestamp
       val sortedItems = items.sortedByDescending { it.timestamp }
       _recentItems.value = sortedItems
+    } catch (cancelled: CancellationException) {
+      throw cancelled
     } catch (e: Exception) {
       Log.e("RecentlyPlayedViewModel", "Error loading recent videos", e)
       _recentItems.value = emptyList()
@@ -187,7 +195,6 @@ class RecentlyPlayedViewModel(
       val title = file.nameWithoutExtension
 
       // Get metadata from cache or extract it
-      val metadataCache by inject<VideoMetadataCacheRepository>(VideoMetadataCacheRepository::class.java)
       val metadata = metadataCache.getOrExtractMetadata(file, uri, displayName)
 
       val duration = metadata?.durationMs ?: 0L
@@ -253,10 +260,91 @@ class RecentlyPlayedViewModel(
         height = height,
         fps = fps,
         resolution = if (isAudio) "--" else formatResolution(width, height),
+        hasEmbeddedSubtitles = metadata?.hasEmbeddedSubtitles == true,
+        subtitleCodec = metadata?.subtitleCodec.orEmpty(),
         isAudio = isAudio,
       )
+    } catch (cancelled: CancellationException) {
+      throw cancelled
     } catch (e: Exception) {
       Log.e("RecentlyPlayedViewModel", "Error creating video from path: $filePath", e)
+      null
+    }
+
+  /**
+   * Builds recent items from MediaStore and SAF content URIs without treating them as filesystem
+   * paths. Play Store Tree and Library entries, including `.nomedia` files, are provider-backed.
+   */
+  private suspend fun createVideoFromContentUri(
+    uri: Uri,
+    entity: RecentlyPlayedEntity,
+  ): Video? =
+    try {
+      val context = getApplication<Application>()
+      val metadata =
+        context.contentResolver
+          .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
+          ?.use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+            val name = if (nameIndex >= 0) cursor.getString(nameIndex) else null
+            val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else null
+            name to size
+          } ?: run {
+            Log.w("RecentlyPlayedViewModel", "Cannot query recent content URI: $uri")
+            return null
+          }
+
+      val displayName =
+        metadata.first?.takeIf(String::isNotBlank)
+          ?: entity.fileName.takeIf(String::isNotBlank)
+          ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf(String::isNotBlank)
+          ?: return null
+      val file = File(displayName)
+      val providerMimeType = context.contentResolver.getType(uri).orEmpty()
+      val isAudio = providerMimeType.startsWith("audio/") || FileTypeUtils.isAudioFile(file)
+      val isVideo = providerMimeType.startsWith("video/") || FileTypeUtils.isVideoFile(file)
+      if (!isAudio && !isVideo) return null
+
+      val mimeType =
+        providerMimeType.takeIf(String::isNotBlank)
+          ?: if (isAudio) "audio/*" else "video/*"
+      val localPath = ScopedHiddenFolderScanner.localPathOf(uri)
+      val parentPath = localPath?.let { File(it).parent }.orEmpty()
+      val bucketName =
+        parentPath.takeIf(String::isNotBlank)?.let(::File)?.name
+          ?: uri.authority
+          ?: "Recent"
+      val duration = entity.duration
+      val size = metadata.second?.takeIf { it > 0L } ?: entity.fileSize
+
+      val video = Video(
+        id = uri.toString().hashCode().toLong(),
+        title = entity.videoTitle?.takeIf(String::isNotBlank) ?: FileTypeUtils.stripExtension(displayName),
+        displayName = displayName,
+        path = uri.toString(),
+        uri = uri,
+        duration = duration,
+        durationFormatted = formatDuration(duration),
+        size = size,
+        sizeFormatted = formatFileSize(size),
+        dateModified = entity.timestamp / 1_000L,
+        dateAdded = entity.timestamp / 1_000L,
+        mimeType = mimeType,
+        bucketId = parentPath.ifBlank { ScopedHiddenFolderScanner.documentKey(uri) },
+        bucketDisplayName = bucketName,
+        width = entity.width,
+        height = entity.height,
+        fps = 0f,
+        resolution = if (isAudio) "--" else formatResolution(entity.width, entity.height),
+        isAudio = isAudio,
+      )
+      metadataCache.getOrExtractContentMetadata(video)?.let { MetadataRetrieval.withMetadata(video, it) } ?: video
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (error: Exception) {
+      Log.w("RecentlyPlayedViewModel", "Cannot restore recent content URI: $uri", error)
       null
     }
 

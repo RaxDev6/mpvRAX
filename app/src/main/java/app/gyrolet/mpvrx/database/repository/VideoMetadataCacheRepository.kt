@@ -14,13 +14,17 @@ import android.net.Uri
 import android.util.Log
 import app.gyrolet.mpvrx.database.dao.VideoMetadataDao
 import app.gyrolet.mpvrx.database.entities.VideoMetadataEntity
+import app.gyrolet.mpvrx.domain.media.model.Video
 import app.gyrolet.mpvrx.utils.media.MediaInfoOps
+import app.gyrolet.mpvrx.utils.media.ScopedHiddenFolderScanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.pow
@@ -39,7 +43,104 @@ class VideoMetadataCacheRepository(
     private const val CACHE_VALIDITY_DAYS = 30L
     private const val MAINTENANCE_PREFS = "video_metadata_cache"
     private const val LAST_MAINTENANCE_MS = "last_maintenance_ms"
+    private const val METADATA_VERSION = "metadata_version"
     private const val MAINTENANCE_INTERVAL_MS = 7L * 24L * 60L * 60L * 1000L
+    private const val CONTENT_KEY_PREFIX = "content-metadata:"
+  }
+
+  // Folder totals, Library and individual folders can request the same document concurrently.
+  private val contentLocks = Array(64) { Mutex() }
+  private val metadataVersionLock = Mutex()
+  @Volatile private var metadataVersionChecked = false
+
+  private suspend fun ensureMetadataVersion() {
+    if (metadataVersionChecked) return
+    metadataVersionLock.withLock {
+      if (metadataVersionChecked) return@withLock
+      val prefs = context.getSharedPreferences(MAINTENANCE_PREFS, Context.MODE_PRIVATE)
+      if (prefs.getInt(METADATA_VERSION, 0) != MediaInfoOps.BASIC_METADATA_VERSION) {
+        dao.clearAll()
+        prefs.edit().putInt(METADATA_VERSION, MediaInfoOps.BASIC_METADATA_VERSION).apply()
+        Log.d(TAG, "Invalidated metadata cached before the current container probe")
+      }
+      metadataVersionChecked = true
+    }
+  }
+
+  private fun contentKey(path: String, uri: Uri): String =
+    CONTENT_KEY_PREFIX + (ScopedHiddenFolderScanner.localPathOf(uri)
+      ?: path.takeIf { it.startsWith("/") }
+      ?: ScopedHiddenFolderScanner.documentKey(uri))
+
+  private fun VideoMetadataEntity.toMetadata() = MediaInfoOps.VideoMetadata(
+    sizeBytes = size,
+    durationMs = duration,
+    width = width,
+    height = height,
+    fps = fps,
+    hasEmbeddedSubtitles = hasEmbeddedSubtitles,
+    subtitleCodec = subtitleCodec,
+  )
+
+  /** Read known durations without opening any document or consulting the filesystem. */
+  suspend fun getCachedContentMetadata(videos: List<Video>): Map<String, MediaInfoOps.VideoMetadata> =
+    withContext(Dispatchers.IO) {
+      ensureMetadataVersion()
+      val sources = videos.filter { it.uri.scheme == "content" }
+      val keys = sources.associateWith { contentKey(it.path, it.uri) }
+      val cached = keys.values.distinct().chunked(900)
+        .flatMap { dao.getMetadataBatch(it) }.associateBy { it.path }
+      buildMap {
+        for ((video, key) in keys) {
+          val entry = cached[key] ?: continue
+          if (entry.size == video.size && entry.dateModified == video.dateModified && entry.duration > 0L) {
+            put(video.path, entry.toMetadata())
+          }
+        }
+      }
+    }
+
+  /**
+   * SAF and MediaStore content URIs use the provider's size/date, never File(content://...).
+   * The same external-storage document shares a key across grants and browser modes.
+   */
+  suspend fun getOrExtractContentMetadata(
+    video: Video,
+    includeVideoCodec: Boolean = false,
+  ): MediaInfoOps.VideoMetadata? = withContext(Dispatchers.IO) {
+    ensureMetadataVersion()
+    val key = contentKey(video.path, video.uri)
+    val versionKey = "$key|${video.size}|${video.dateModified}"
+    contentLocks[(key.hashCode() and Int.MAX_VALUE) % contentLocks.size].withLock {
+      val cached = dao.getMetadata(key, video.dateModified, video.size)
+      if (cached != null && cached.duration > 0L) {
+        val metadata = cached.toMetadata()
+        if (!includeVideoCodec) return@withLock metadata
+        val codec = MediaInfoOps.extractVideoCodec(context, video.uri, video.displayName, versionKey)
+        return@withLock metadata.copy(videoCodec = codec.label, videoCodecMimeType = codec.mimeType)
+      }
+
+      val metadata = MediaInfoOps.extractBasicMetadata(context, video.uri, video.displayName, versionKey)
+        .getOrNull() ?: return@withLock null
+      // A failed/incomplete probe must not become a permanently cached zero duration.
+      if (metadata.durationMs > 0L) {
+        dao.insertMetadata(
+          VideoMetadataEntity(
+            path = key,
+            size = video.size,
+            dateModified = video.dateModified,
+            duration = metadata.durationMs,
+            width = metadata.width,
+            height = metadata.height,
+            fps = metadata.fps,
+            hasEmbeddedSubtitles = metadata.hasEmbeddedSubtitles,
+            subtitleCodec = metadata.subtitleCodec,
+            lastScanned = System.currentTimeMillis(),
+          ),
+        )
+      }
+      metadata
+    }
   }
 
   private fun shouldRefreshCachedMetadata(
@@ -59,8 +160,10 @@ class VideoMetadataCacheRepository(
     file: File,
     uri: Uri,
     displayName: String,
+    includeVideoCodec: Boolean = false,
   ): MediaInfoOps.VideoMetadata? =
     withContext(Dispatchers.IO) {
+      ensureMetadataVersion()
       val path = file.absolutePath
       val size = file.length()
       val dateModified = file.lastModified() / 1000
@@ -69,7 +172,7 @@ class VideoMetadataCacheRepository(
       val cached = dao.getMetadata(path, dateModified, size)
       if (cached != null && !shouldRefreshCachedMetadata(file, cached)) {
         Log.d(TAG, "Cache hit for $displayName")
-        return@withContext MediaInfoOps.VideoMetadata(
+        val metadata = MediaInfoOps.VideoMetadata(
           sizeBytes = cached.size,
           durationMs = cached.duration,
           width = cached.width,
@@ -78,29 +181,50 @@ class VideoMetadataCacheRepository(
           hasEmbeddedSubtitles = cached.hasEmbeddedSubtitles,
           subtitleCodec = cached.subtitleCodec,
         )
+        if (!includeVideoCodec) return@withContext metadata
+
+        val codec =
+          MediaInfoOps.extractVideoCodec(
+            context,
+            uri,
+            displayName,
+            "${path}|${size}|${dateModified}",
+          )
+        return@withContext metadata.copy(
+          videoCodec = codec.label,
+          videoCodecMimeType = codec.mimeType,
+        )
       }
 
       // Cache miss - extract metadata
       Log.d(TAG, "Cache miss for $displayName, extracting metadata")
-      val result = MediaInfoOps.extractBasicMetadata(context, uri, displayName)
+      val result =
+        MediaInfoOps.extractBasicMetadata(
+          context,
+          uri,
+          displayName,
+          "${path}|${size}|${dateModified}",
+        )
 
       result
         .onSuccess { metadata ->
           // Save to cache
-          dao.insertMetadata(
-            VideoMetadataEntity(
-              path = path,
-              size = size,
-              dateModified = dateModified,
-              duration = metadata.durationMs,
-              width = metadata.width,
-              height = metadata.height,
-              fps = metadata.fps,
-              hasEmbeddedSubtitles = metadata.hasEmbeddedSubtitles,
-              subtitleCodec = metadata.subtitleCodec,
-              lastScanned = System.currentTimeMillis(),
-            ),
-          )
+          if (metadata.durationMs > 0L) {
+            dao.insertMetadata(
+              VideoMetadataEntity(
+                path = path,
+                size = size,
+                dateModified = dateModified,
+                duration = metadata.durationMs,
+                width = metadata.width,
+                height = metadata.height,
+                fps = metadata.fps,
+                hasEmbeddedSubtitles = metadata.hasEmbeddedSubtitles,
+                subtitleCodec = metadata.subtitleCodec,
+                lastScanned = System.currentTimeMillis(),
+              ),
+            )
+          }
         }.onFailure { error ->
           Log.w(TAG, "Failed to extract metadata for $displayName: ${error.message}")
         }
@@ -118,6 +242,7 @@ class VideoMetadataCacheRepository(
   ): Map<String, MediaInfoOps.VideoMetadata> =
     withContext(Dispatchers.IO) {
       if (files.isEmpty()) return@withContext emptyMap()
+      ensureMetadataVersion()
 
       val results = mutableMapOf<String, MediaInfoOps.VideoMetadata>()
 
@@ -182,21 +307,23 @@ class VideoMetadataCacheRepository(
                     val result = MediaInfoOps.extractBasicMetadata(context, uri, displayName)
                     result
                       .onSuccess { metadata ->
-                        synchronized(extractedMetadata) {
-                          extractedMetadata.add(
-                            VideoMetadataEntity(
-                              path = path,
-                              size = size,
-                              dateModified = dateModified,
-                              duration = metadata.durationMs,
-                              width = metadata.width,
-                              height = metadata.height,
-                              fps = metadata.fps,
-                              hasEmbeddedSubtitles = metadata.hasEmbeddedSubtitles,
-                              subtitleCodec = metadata.subtitleCodec,
-                              lastScanned = System.currentTimeMillis(),
-                            ),
-                          )
+                        if (metadata.durationMs > 0L) {
+                          synchronized(extractedMetadata) {
+                            extractedMetadata.add(
+                              VideoMetadataEntity(
+                                path = path,
+                                size = size,
+                                dateModified = dateModified,
+                                duration = metadata.durationMs,
+                                width = metadata.width,
+                                height = metadata.height,
+                                fps = metadata.fps,
+                                hasEmbeddedSubtitles = metadata.hasEmbeddedSubtitles,
+                                subtitleCodec = metadata.subtitleCodec,
+                                lastScanned = System.currentTimeMillis(),
+                              ),
+                            )
+                          }
                         }
                         path to metadata
                       }.onFailure { error ->

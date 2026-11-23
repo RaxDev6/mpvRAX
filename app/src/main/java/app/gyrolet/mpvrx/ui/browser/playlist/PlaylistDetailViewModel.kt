@@ -17,11 +17,15 @@ import androidx.lifecycle.viewModelScope
 import app.gyrolet.mpvrx.database.entities.PlaylistEntity
 import app.gyrolet.mpvrx.database.entities.PlaylistItemEntity
 import app.gyrolet.mpvrx.database.repository.PlaylistRepository
+import app.gyrolet.mpvrx.database.repository.VideoMetadataCacheRepository
 import app.gyrolet.mpvrx.domain.media.model.Video
+import app.gyrolet.mpvrx.preferences.BrowserPreferences
 import app.gyrolet.mpvrx.repository.MediaFileRepository
 import app.gyrolet.mpvrx.ui.browser.base.BaseBrowserViewModel
 import app.gyrolet.mpvrx.ui.player.extractLocalPath
+import app.gyrolet.mpvrx.utils.media.MetadataRetrieval
 import app.gyrolet.mpvrx.utils.storage.FileTypeUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +48,8 @@ class PlaylistDetailViewModel(
 ) : BaseBrowserViewModel(application),
   KoinComponent {
   private val playlistRepository: PlaylistRepository by inject()
+  private val browserPreferences: BrowserPreferences by inject()
+  private val metadataCache: VideoMetadataCacheRepository by inject()
   // Using MediaFileRepository singleton directly
 
   private val _playlist = MutableStateFlow<PlaylistEntity?>(null)
@@ -145,7 +151,7 @@ class PlaylistDetailViewModel(
                       isAudio = isAudioFile,
                     )
                   }
-                  PlaylistVideoItem(item, video)
+                  PlaylistVideoItem(item, withIndicatorMetadata(video))
                 }
 
               Log.d(TAG, "Loaded ${videoItems.size} items out of ${items.size} playlist items")
@@ -157,6 +163,21 @@ class PlaylistDetailViewModel(
         }
       }
     }
+  }
+
+  private suspend fun withIndicatorMetadata(video: Video): Video {
+    val preferences = browserPreferences
+    if (!MetadataRetrieval.needsVideoMetadata(video, preferences)) return video
+    val metadata =
+      when (video.uri.scheme) {
+        "content" -> metadataCache.getOrExtractContentMetadata(video)
+        "file", null ->
+          File(video.path).takeIf(File::isFile)?.let { file ->
+            metadataCache.getOrExtractMetadata(file, video.uri, video.displayName)
+          }
+        else -> null
+      }
+    return metadata?.let { MetadataRetrieval.withMetadata(video, it) } ?: video
   }
 
   override fun refresh() {
@@ -216,7 +237,7 @@ class PlaylistDetailViewModel(
                   isAudio = isAudioFile,
                 )
               }
-              PlaylistVideoItem(item, video)
+              PlaylistVideoItem(item, withIndicatorMetadata(video))
             }
           _videoItems.value = videoItems
         }
@@ -363,7 +384,9 @@ class PlaylistDetailViewModel(
               fps = 0f,
               resolution = "--",
             )
-          PlaylistVideoItem(item, video)
+          PlaylistVideoItem(item, withIndicatorMetadata(video))
+        } catch (cancelled: CancellationException) {
+          throw cancelled
         } catch (e: Exception) {
           Log.w(TAG, "Failed to create video item for URL: ${item.filePath}", e)
           null
