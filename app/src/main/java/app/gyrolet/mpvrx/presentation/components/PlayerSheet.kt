@@ -64,6 +64,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+<<<<<<< HEAD
+=======
+import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.ui.icons.AppIcon
+import app.gyrolet.mpvrx.ui.icons.Icon
+import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
+import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusGroup
+import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
+import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
+import androidx.compose.ui.focus.focusProperties
+import app.gyrolet.mpvrx.ui.liquidglass.LocalKyantPlayerBackdrop
+import app.gyrolet.mpvrx.ui.liquidglass.playerGlassSurfaceEnabled
+import app.gyrolet.mpvrx.ui.liquidglass.playerGlassSurface
+import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerGlassSurfaceActive
+import app.gyrolet.mpvrx.ui.theme.AppMotion
+import app.gyrolet.mpvrx.ui.theme.LocalMotionPolicy
+import app.gyrolet.mpvrx.ui.theme.MotionPolicy
+import app.gyrolet.mpvrx.ui.tv.TvSafeArea
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -85,6 +104,32 @@ fun PlayerSheet(
   content: @Composable () -> Unit,
 ) {
   val scope = rememberCoroutineScope()
+<<<<<<< HEAD
+=======
+  val window = sheetWindow()
+  val television = window.television
+  val liquidGlassEnabled = playerGlassSurfaceEnabled()
+  val playerBackdrop = LocalKyantPlayerBackdrop.current
+  val isFrosted = useFrostedGlass && liquidGlassEnabled
+  // TV/remote: request focus INTO the sheet content when it opens, so the D-pad can navigate/select
+  // its rows instead of being trapped behind the (hidden) first-layer player controls. Ported from
+  // mpvEx-TV; rememberTvInitialFocusRequester retries across the entrance animation and is TV-gated.
+  val sheetInitialFocus = rememberTvInitialFocusRequester()
+  val reducedMotion = AppMotion.playerReducedMotion()
+  // Reduced motion shortens the sheet's travel. It does not remove the scrim,
+  // which is what makes the sheet modal rather than a panel floating over a
+  // still-live screen.
+  val currentSheetSpec by rememberUpdatedState<FiniteAnimationSpec<Float>>(
+    if (reducedMotion) AppMotion.ReducedAlpha else AppMotion.Spatial.Expressive,
+  )
+  val sheetAnimationSpec = remember {
+    object : FiniteAnimationSpec<Float> {
+      override fun <Vector : AnimationVector> vectorize(
+        converter: TwoWayConverter<Float, Vector>,
+      ): VectorizedFiniteAnimationSpec<Vector> = currentSheetSpec.vectorize(converter)
+    }
+  }
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
   val density = LocalDensity.current
   val latestOnDismissRequest by rememberUpdatedState(onDismissRequest)
   val maxWidth =

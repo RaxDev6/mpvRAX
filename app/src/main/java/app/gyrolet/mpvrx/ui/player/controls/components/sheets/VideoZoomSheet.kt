@@ -25,10 +25,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+<<<<<<< HEAD
 import androidx.compose.material3.OutlinedButton
+=======
+import app.gyrolet.mpvrx.ui.components.AppSlider as Slider
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
 import app.gyrolet.mpvrx.ui.components.IconSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -98,7 +104,38 @@ fun VideoZoomSheet(
         }
       },
       modifier = modifier,
+<<<<<<< HEAD
     )
+=======
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+      ) {
+        Button(
+          onClick = { playerPreferences.defaultVideoZoom.set(zoom) },
+          enabled = zoomControlEnabled && zoom != defaultZoom,
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        ) {
+          Text(stringResource(R.string.set_as_default), style = MaterialTheme.typography.labelMedium)
+        }
+
+        FilledTonalButton(
+          onClick = {
+            if (zoomControlEnabled) {
+              zoom = 0f
+              playerPreferences.defaultVideoZoom.set(0f)
+            }
+            if (panControlEnabled) onResetVideoPan()
+          },
+          enabled = (zoomControlEnabled && zoom != 0f) || panControlEnabled,
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        ) {
+          Text(stringResource(R.string.generic_reset), style = MaterialTheme.typography.labelMedium)
+        }
+      }
+    }
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
   }
 }
 

@@ -11,9 +11,16 @@
 
 package app.gyrolet.mpvrx.ui.player.controls.components.panels
 
+<<<<<<< HEAD
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+=======
+import app.gyrolet.mpvrx.ui.liquidglass.playerGlassSurfaceEnabled
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -21,8 +28,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+<<<<<<< HEAD
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
+=======
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -38,10 +52,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+<<<<<<< HEAD
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+=======
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+<<<<<<< HEAD
+=======
+import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.presentation.components.PlayerSheetDragHandle
+import app.gyrolet.mpvrx.presentation.components.sheetWindow
+import app.gyrolet.mpvrx.ui.icons.Icon
+import app.gyrolet.mpvrx.ui.icons.Icons
+import app.gyrolet.mpvrx.ui.liquidglass.LocalKyantPlayerBackdrop
+import app.gyrolet.mpvrx.ui.liquidglass.playerGlassSurface
+import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerGlassSurfaceActive
+import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
 import app.gyrolet.mpvrx.ui.player.controls.panelCardsColors
 import app.gyrolet.mpvrx.ui.theme.AppShapeScale
 import kotlin.math.roundToInt
@@ -61,6 +97,13 @@ fun DraggablePanel(
 ) {
   var offsetX by remember { mutableFloatStateOf(0f) }
   var panelWidth by remember { mutableIntStateOf(0) }
+<<<<<<< HEAD
+=======
+  val liquidGlassEnabled = playerGlassSurfaceEnabled()
+  val television = isTelevision()
+  val window = sheetWindow()
+  val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
 
   val configuration = LocalConfiguration.current
   val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
@@ -69,6 +112,7 @@ fun DraggablePanel(
     modifier = modifier.fillMaxSize(),
     contentAlignment = if (isPortrait) Alignment.Center else Alignment.CenterEnd,
   ) {
+<<<<<<< HEAD
     val density = LocalDensity.current
     val parentWidthPx = with(density) { maxWidth.toPx() }
 
@@ -80,6 +124,29 @@ fun DraggablePanel(
 
     // In portrait, cap panel height to 50% of available height
     val panelMaxHeight = if (isPortrait) maxHeight * 0.5f else maxHeight
+=======
+    val isPortrait = constraints.maxHeight > constraints.maxWidth
+    val freeSpace = (constraints.maxWidth - panelWidth).coerceAtLeast(0)
+    val initialLeft =
+      panelAlignment.align(
+        size = IntSize(panelWidth, 0),
+        space = IntSize(constraints.maxWidth, 0),
+        layoutDirection = layoutDirection,
+      ).x
+    val minOffset = -initialLeft.toFloat()
+    val maxOffset = (freeSpace - initialLeft).toFloat()
+    val canDrag = !television && freeSpace > 0
+    val panelHeight = if (isPortrait) maxHeight * portraitHeightFraction.coerceIn(0.4f, 1f)
+      else window.maxHeight(maxHeight, keyboardVisible)
+    val dragModifier = if (canDrag) {
+      Modifier.pointerInput(minOffset, maxOffset) {
+        detectHorizontalDragGestures { change, delta ->
+          change.consume()
+          offsetX = (offsetX.coerceIn(minOffset, maxOffset) + delta).coerceIn(minOffset, maxOffset)
+        }
+      }
+    } else Modifier
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
 
     val colors = panelCardsColors()
     Surface(
@@ -94,6 +161,7 @@ fun DraggablePanel(
       contentColor = colors.contentColor,
       tonalElevation = 0.dp,
     ) {
+<<<<<<< HEAD
       Column {
         // Drag Handle & Indicator
         Box(
@@ -125,6 +193,21 @@ fun DraggablePanel(
         // Fixed header (if provided) - stays constant
         if (header != null) {
           header()
+=======
+      Column(Modifier.fillMaxWidth()) {
+        if (canDrag) {
+          Box(Modifier.fillMaxWidth().then(dragModifier)) {
+            PlayerSheetDragHandle()
+          }
+        }
+        if (header != null) {
+          Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).then(dragModifier),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Box(Modifier.weight(1f)) { header() }
+          }
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
         }
 
         // Scrollable content

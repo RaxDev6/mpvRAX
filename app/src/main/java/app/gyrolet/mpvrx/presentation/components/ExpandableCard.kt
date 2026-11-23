@@ -37,6 +37,12 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+<<<<<<< HEAD
+=======
+import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerGlassSurfaceActive
+import app.gyrolet.mpvrx.ui.liquidglass.playerGlassContainerColor
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.theme.spacing
@@ -66,12 +72,35 @@ fun ExpandableCard(
     ),
   content: @Composable () -> Unit,
 ) {
+<<<<<<< HEAD
   val rotationState by animateFloatAsState(if (isExpanded) 0f else 180f, label = "card_rotation")
   Card(
     modifier = modifier.animateContentSize(),
     colors = colors,
+=======
+  val reduceMotion = AppMotion.shouldReduceMotion()
+  val frosted = LocalPlayerGlassSurfaceActive.current
+  val resolvedColors = if (frosted) {
+    CardDefaults.cardColors(
+      containerColor = playerGlassContainerColor(colors.containerColor),
+      contentColor = colors.contentColor,
+      disabledContainerColor = playerGlassContainerColor(colors.disabledContainerColor),
+      disabledContentColor = colors.disabledContentColor,
+    )
+  } else colors
+  val interactionSource = remember { MutableInteractionSource() }
+  val actionLabel = stringResource(if (isExpanded) R.string.generic_collapse else R.string.generic_expand)
+  val rotationState by animateFloatAsState(
+    targetValue = if (isExpanded) 0f else 180f,
+    animationSpec = if (reduceMotion) snap() else AppMotion.Spatial.ExpressiveFast,
+    label = "card_rotation",
+  )
+  Card(
+    modifier = modifier.animateContentSize(if (reduceMotion) snap() else AppMotion.IntSizeSpring),
+    colors = resolvedColors,
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
     shape = shape,
-    border = border,
+    border = if (frosted) null else border,
     elevation = elevation,
   ) {
     Row(

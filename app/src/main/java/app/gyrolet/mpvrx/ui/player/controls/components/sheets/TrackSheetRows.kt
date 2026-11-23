@@ -30,7 +30,130 @@ import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
 import app.gyrolet.mpvrx.ui.player.TrackNode
 import app.gyrolet.mpvrx.ui.theme.spacing
+<<<<<<< HEAD
 
+=======
+import app.gyrolet.mpvrx.ui.theme.AppMotion
+import app.gyrolet.mpvrx.ui.liquidglass.LocalPlayerGlassSurfaceActive
+import app.gyrolet.mpvrx.ui.liquidglass.playerGlassContainerColor
+
+/**
+ * Shared Material 3 Expressive state colors for player selection sheets.
+ * No background panel behind whole option groups; each selectable row owns its surface.
+ * A frosted sheet keeps its existing transparency without stacking another blur layer.
+ */
+@Composable
+internal fun playerSheetSelectionColor(
+  selected: Boolean,
+  frosted: Boolean = LocalPlayerGlassSurfaceActive.current,
+): Color {
+  val colors = MaterialTheme.colorScheme
+  val color = when {
+    selected -> colors.secondaryContainer
+    frosted -> colors.surfaceContainerLow
+    else -> colors.surfaceContainerHigh
+  }
+  return playerGlassContainerColor(color, selected = selected, frosted = frosted)
+}
+
+/** Every player option gets its own animated Material 3 state surface. */
+@Composable
+internal fun animatedPlayerSheetSelectionColorState(
+  selected: Boolean,
+  frosted: Boolean = LocalPlayerGlassSurfaceActive.current,
+  label: String = "playerOptionSelection",
+  pressed: Boolean = false,
+  enabled: Boolean = true,
+): State<Color> {
+  val reduceMotion = AppMotion.playerReducedMotion()
+  val baseColor = playerSheetSelectionColor(selected, frosted)
+  return animateColorAsState(
+    targetValue = if (pressed && enabled) {
+      androidx.compose.ui.graphics.lerp(baseColor, MaterialTheme.colorScheme.primary, 0.10f)
+    } else {
+      baseColor
+    },
+    animationSpec = if (reduceMotion) snap() else AppMotion.Effect.Color,
+    label = label,
+  )
+}
+
+@Composable
+internal fun animatedPlayerSheetSelectionColor(
+  selected: Boolean,
+  frosted: Boolean = LocalPlayerGlassSurfaceActive.current,
+  label: String = "playerOptionSelection",
+  pressed: Boolean = false,
+  enabled: Boolean = true,
+): Color = animatedPlayerSheetSelectionColorState(selected, frosted, label, pressed, enabled).value
+
+/**
+ * Draws the animated selection background directly in the draw phase,
+ * avoiding recomposition of children during selection color animations.
+ */
+@Composable
+internal fun Modifier.animatedPlayerSheetBackground(
+  selected: Boolean,
+  shape: Shape = MaterialTheme.shapes.medium,
+  frosted: Boolean = LocalPlayerGlassSurfaceActive.current,
+  label: String = "playerOptionSelection",
+): Modifier {
+  val colorState = animatedPlayerSheetSelectionColorState(selected, frosted, label)
+  return this
+    .clip(shape)
+    .drawBehind {
+      drawRect(colorState.value)
+    }
+}
+
+data class TrackBadge(
+  val text: String,
+  val emphasized: Boolean = false,
+)
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun TrackBadgeFlow(
+  badges: List<TrackBadge>,
+  selected: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  if (badges.isEmpty()) return
+  FlowRow(
+    modifier = modifier,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    badges.forEach { badge ->
+      val containerColor =
+        when {
+          badge.emphasized -> MaterialTheme.colorScheme.primary
+          selected -> MaterialTheme.colorScheme.primaryContainer
+          else -> MaterialTheme.colorScheme.surfaceContainerHighest
+        }
+      val contentColor =
+        when {
+          badge.emphasized -> MaterialTheme.colorScheme.onPrimary
+          selected -> MaterialTheme.colorScheme.onPrimaryContainer
+          else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+      Surface(
+        shape = MaterialTheme.shapes.small,
+        color = containerColor,
+        contentColor = contentColor,
+      ) {
+        Text(
+          text = badge.text,
+          style = MaterialTheme.typography.labelSmallEmphasized,
+          modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
 @Composable
 fun AddTrackRow(
   title: String,

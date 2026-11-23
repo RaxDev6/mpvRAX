@@ -28,7 +28,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+<<<<<<< HEAD
 import app.gyrolet.mpvrx.ui.theme.LocalEmphasizedTypography
+=======
+import app.gyrolet.mpvrx.ui.liquidglass.playerGlassContainerColor
+import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
+import app.gyrolet.mpvrx.ui.theme.AppMotion
+import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
+import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
+import app.gyrolet.mpvrx.ui.theme.animatedConnectedContainerColorState
+import app.gyrolet.mpvrx.ui.theme.rememberLowEndDevice
+import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
+import app.gyrolet.mpvrx.ui.tv.isTelevision
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
 
 /**
  * A card container for grouping related preferences, mimicking modern Android settings UI.
@@ -43,6 +55,7 @@ fun PreferenceCard(
       modifier
         .fillMaxWidth()
         .padding(horizontal = 16.dp, vertical = 8.dp),
+<<<<<<< HEAD
     shape = MaterialTheme.shapes.extraLargeIncreased,
     colors =
       CardDefaults.cardColors(
@@ -52,6 +65,41 @@ fun PreferenceCard(
       CardDefaults.cardElevation(
         defaultElevation = 0.dp,
       ),
+=======
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+    content = content,
+  )
+}
+
+/** A full-width tile whose outer and inner corners follow its position in a vertical group. */
+@Composable
+fun ExpressivePreferenceTile(
+  index: Int,
+  itemCount: Int,
+  modifier: Modifier = Modifier,
+  selected: Boolean = false,
+  content: @Composable () -> Unit,
+) {
+  val colors = MaterialTheme.colorScheme
+  val containerColor by animateColorAsState(
+    targetValue = playerGlassContainerColor(
+      if (selected) colors.secondaryContainer else colors.surfaceContainerLow, selected = selected,
+    ),
+    animationSpec = AppMotion.spatial(AppMotion.Effect.Color, snap()),
+    label = "expressivePreferenceTileColor",
+  )
+  val shape =
+    rememberConnectedShape(
+      index = index,
+      itemCount = itemCount,
+      layout = ConnectedLayout.Vertical,
+      selected = selected,
+    )
+  Surface(
+    modifier = modifier.fillMaxWidth(),
+    shape = shape,
+    color = containerColor,
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
   ) {
     Column(
       modifier = Modifier.padding(vertical = 8.dp),
@@ -63,6 +111,52 @@ fun PreferenceCard(
 }
 
 /**
+<<<<<<< HEAD
+=======
+ * A neutral per-preference Material 3 container for ComposePreference-backed rows.
+ *
+ * The external preference library renders interactive content without its own surface;
+ * wrapping its existing interaction preserves the click/slider callbacks while matching
+ * SwitchPreference and the other Expressive tiles. The parent section stays transparent.
+ */
+@Composable
+fun ExpressivePreferenceItem(
+  modifier: Modifier = Modifier,
+  selected: Boolean = false,
+  // Standalone keeps its content shape; grouped selection is drawn by PreferenceCard.
+  standalone: Boolean = false,
+  content: @Composable () -> Unit,
+) {
+  val colors = MaterialTheme.colorScheme
+  val insideGroup = LocalInsidePreferenceCard.current
+  val shape = if (insideGroup && !standalone) MaterialTheme.shapes.small else MaterialTheme.shapes.large
+  val television = isTelevision()
+  val color by animateColorAsState(
+    // PreferenceCard paints both selected and unselected tiles at their measured connected
+    // corners; a child surface must not override that geometry.
+    targetValue = playerGlassContainerColor(when {
+      insideGroup -> androidx.compose.ui.graphics.Color.Transparent
+      selected -> colors.secondaryContainer
+      else -> colors.surfaceContainerLow
+    }, selected = selected),
+    animationSpec = AppMotion.spatial(AppMotion.Effect.Color, snap()),
+    label = "preferenceItemColor",
+  )
+  Surface(
+    modifier = modifier
+      .fillMaxWidth()
+      .then(if (television) Modifier.tvFocusHighlight(shape, clipToShape = false) else Modifier)
+      .then(if (insideGroup && selected) Modifier.layoutId(SelectedPreferenceTile) else Modifier)
+      .then(if (insideGroup) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 2.dp)),
+    shape = shape,
+    color = color,
+  ) {
+    content()
+  }
+}
+
+/**
+>>>>>>> 08462e111 (fix(ui): restore player glass panels and stabilize dialog actions)
  * A divider to separate preferences within a card.
  */
 @Composable
